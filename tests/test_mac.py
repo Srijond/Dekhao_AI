@@ -11,6 +11,13 @@ from conftest import make_shot
 
 SCREEN = (0, 0, 1440, 900)
 PID = 42
+is_browser = mac.is_browser
+
+
+@pytest.fixture(autouse=True)
+def no_browser(monkeypatch):
+    """Which app is a browser is asked of macOS itself; other systems have nobody to ask."""
+    monkeypatch.setattr(mac, "is_browser", lambda pid: False)
 
 
 def ui(role, title="", rect=(0, 0, 100, 20), children=(), **more):
@@ -327,6 +334,7 @@ def test_windows_shortcuts_become_mac_ones_in_a_browser(front, monkeypatch, app,
     AppKit = pytest.importorskip("AppKit")
     from types import SimpleNamespace
 
+    monkeypatch.setattr(mac, "is_browser", is_browser)
     monkeypatch.setattr(AppKit, "NSRunningApplication", SimpleNamespace(
         runningApplicationWithProcessIdentifier_=lambda pid: SimpleNamespace(bundleIdentifier=lambda: app)))
     assert mac.browser_keys(keys) == pressed
