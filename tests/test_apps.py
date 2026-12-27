@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from opensky.apps import find, quick_open
-from opensky import apps
+from dekhao.apps import find, quick_open
+from dekhao import apps
 
 START_MENU = [Path(p) for p in (
     "Programs/Google Chrome.lnk",
@@ -74,3 +74,14 @@ def test_macos_launch_resolves_exact_app_bundles(text, bundle, monkeypatch, tmp_
 ])
 def test_anything_more_goes_to_the_model(text):
     assert quick_open(text, find_app=look) is None
+
+
+def test_a_site_in_a_named_browser_needs_no_model():
+    from dekhao.apps import open_site
+
+    look = {"chrome": "/Applications/Google Chrome.app"}.get
+    assert open_site("open youtube in chrome", look) == ("https://www.youtube.com", "chrome")
+    assert open_site("Open example.com/a?b=1 in chrome.", look) == ("https://example.com/a?b=1", "chrome")
+    for text in ("open youtube in netscape", "open my notes in chrome", "open youtube", "open javascript:alert(1) in chrome",
+                 "open file:///etc/passwd in chrome"):
+        assert open_site(text, look) is None

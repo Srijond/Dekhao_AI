@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from opensky.monitor import RESUME_AFTER, InputMonitor
+from dekhao.monitor import RESUME_AFTER, InputMonitor
 
 
 class Cursor:
@@ -39,7 +39,7 @@ def test_moving_the_mouse_pauses_instead_of_stopping():
     assert len(events) == 2  # still moving keeps it paused
 
 
-def test_opensky_s_own_input_is_not_the_user():
+def test_dekhao_s_own_input_is_not_the_user():
     monitor, events = watching()
     monitor._on_move(500, 500, True)
     monitor._on_press(LETTER, True)

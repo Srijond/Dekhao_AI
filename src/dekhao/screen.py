@@ -91,15 +91,42 @@ def draw_grid(image: Image.Image, step: int = 100) -> Image.Image:
     return img
 
 
-def capture(max_width: int = 1280, grid: bool = True) -> Screenshot:
+def black_out(image: Image.Image, rects: list[tuple[int, int, int, int]], mon: dict) -> None:
+    """Cover `rects`, given in the monitor's own units, with black."""
+    across, down = image.width / mon["width"], image.height / mon["height"]
+    draw = ImageDraw.Draw(image)
+    for left, top, right, bottom in rects:
+        if right > left and bottom > top:
+            draw.rectangle([(left - mon["left"]) * across, (top - mon["top"]) * down,
+                            (right - mon["left"]) * across, (bottom - mon["top"]) * down], fill="black")
+
+
+def capture(max_width: int = 1280, grid: bool = True, private: list[str] | None = None, scope=None) -> Screenshot:
+    """The primary screen. On macOS the windows of the `private` apps are blacked out, and with a window
+    picked in `scope` (scope.Scope) macOS draws that one alone, so nothing else is ever in the picture."""
+    if scope is not None and scope.on:
+        from dekhao import mac
+
+        left, top, _, _ = mac.primary_screen()
+        shot = fit(mac.window_image([w["id"] for w in scope.windows()]), max_width, left, top)
+        if grid:
+            shot.image = draw_grid(shot.image)
+        return shot
     import mss
 
+    hidden = []
+    if private and sys.platform == "darwin":
+        from dekhao import mac
+
+        hidden = mac.private_rects(private)
     factory = getattr(mss, "MSS", None) or mss.mss  # mss >= 10 renamed the class
     with factory() as sct:
         # monitors[0] is the union of all screens; [1] is the primary one.
         mon = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
         raw = sct.grab(mon)
     image = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+    if private and sys.platform == "darwin":  # asked again: a window may have opened or moved meanwhile
+        black_out(image, hidden + mac.private_rects(private), mon)
     shot = fit(image, max_width, mon["left"], mon["top"])
     if grid:
         shot.image = draw_grid(shot.image)

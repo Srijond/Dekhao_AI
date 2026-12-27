@@ -5,11 +5,11 @@ import threading
 import pytest
 from PIL import Image
 
-from opensky.actions import Executor, normalize_keys
-from opensky.config import PRESETS, Config, load_config, save_config
-from opensky.safety import describe, needs_review
-from opensky.screen import Screenshot, draw_grid, fit
-from opensky.voice import to_wav
+from dekhao.actions import Executor, normalize_keys
+from dekhao.config import PRESETS, Config, load_config, save_config
+from dekhao.safety import describe, needs_review
+from dekhao.screen import Screenshot, draw_grid, fit
+from dekhao.voice import to_wav
 
 
 # -- screen -----------------------------------------------------------------
@@ -58,10 +58,29 @@ def test_data_url():
         ("type_text", {"text": "hello"}, False),
         ("screenshot", {}, False),
         ("say", {"text": "hi", "sensitive": True}, False),
+        ("press_keys", {"keys": ["cmd", "Return"]}, True),
+        ("press_keys", {"keys": ["enter"]}, False),
+        ("open", {"target": "/Users/me/Downloads/app.dmg"}, True),
+        ("type_text", {"text": "sudo reboot"}, True),
     ],
 )
 def test_needs_review(name, args, expected):
     assert needs_review(name, args) is expected
+
+
+@pytest.mark.parametrize("name,args,control,expected", [
+    ("click", {"x": 1, "y": 1}, 'button "Send"', True),
+    ("double_click", {"x": 1, "y": 1}, 'button "Move to Trash"', True),
+    ("click", {"x": 1, "y": 1}, 'button "Don’t Save"', True),
+    ("click", {"x": 1, "y": 1}, 'tab "Inbox"', False),
+    ("right_click", {"x": 1, "y": 1}, 'button "Delete"', False),  # only opens a menu
+    ("press_keys", {"keys": ["enter"]}, 'button "Delete"', True),
+    ("press_keys", {"keys": ["enter"]}, 'button "OK"', False),
+    ("type_text", {"text": "hi\n"}, "Enter to send in Slack", True),
+    ("type_text", {"text": "hi"}, 'field "Send to"', False),  # typing there sends nothing
+])
+def test_review_goes_by_the_control_an_action_lands_on(name, args, control, expected):
+    assert needs_review(name, args, control=control) is expected
 
 
 def test_confirm_all():
@@ -90,7 +109,7 @@ def test_open_refuses_dangerous_schemes(target):
 def test_macos_open_checks_that_launch_services_accepted_the_app(monkeypatch):
     from subprocess import CalledProcessError
 
-    from opensky import actions
+    from dekhao import actions
 
     def rejected(args, *, check, timeout):
         assert args == ["open", "-a", "/Applications/Safari.app"]
@@ -123,7 +142,7 @@ def test_config_ignores_unknown_keys(tmp_path):
 
 
 def test_resolve_uses_env(monkeypatch):
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
+    monkeypatch.delenv("DEKHAO_API_KEY", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-env")
     base, model, key = Config(provider="openai").resolve()
     assert base.startswith("https://api.openai.com") and model and key == "sk-env"
@@ -137,14 +156,14 @@ def test_resolve_requires_model_when_preset_has_none(monkeypatch):
 
 
 def test_keychain_key_used_when_no_env(monkeypatch, no_keychain):
-    for var in ("OPENSKY_API_KEY", "GEMINI_API_KEY"):
+    for var in ("DEKHAO_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     no_keychain["gemini"] = "from-keychain"
     assert Config(provider="gemini").resolve()[2] == "from-keychain"
 
 
 def test_local_provider_needs_no_key(monkeypatch):
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
+    monkeypatch.delenv("DEKHAO_API_KEY", raising=False)
     assert Config(provider="ollama").resolve()[2] == "not-needed"
 
 
@@ -168,7 +187,7 @@ def test_custom_provider_needs_base_url_and_model():
 
 
 def test_custom_provider_resolves_from_config(monkeypatch):
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
+    monkeypatch.delenv("DEKHAO_API_KEY", raising=False)
     base, model, key = Config(
         provider="acme", base_url="http://localhost:9999/v1", model="acme-v1",
     ).resolve()
@@ -177,11 +196,11 @@ def test_custom_provider_resolves_from_config(monkeypatch):
 
 
 def test_custom_provider_key_from_env_then_keychain(monkeypatch, no_keychain):
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
-    monkeypatch.setenv("OPENSKY_API_KEY", "sk-env")
+    monkeypatch.delenv("DEKHAO_API_KEY", raising=False)
+    monkeypatch.setenv("DEKHAO_API_KEY", "sk-env")
     assert Config(provider="acme", base_url="http://localhost:9999/v1", model="m").resolve()[2] == "sk-env"
 
-    monkeypatch.delenv("OPENSKY_API_KEY", raising=False)
+    monkeypatch.delenv("DEKHAO_API_KEY", raising=False)
     no_keychain["acme"] = "sk-chain"
     assert Config(provider="acme", base_url="http://localhost:9999/v1", model="m").resolve()[2] == "sk-chain"
 
@@ -200,7 +219,7 @@ def test_take_hands_over_one_sentence_and_keeps_recording():
 
     import numpy as np
 
-    from opensky.voice import Recorder
+    from dekhao.voice import Recorder
 
     rec = Recorder()
     rec._chunks = [np.ones((800, 1), dtype="int16"), np.ones((800, 1), dtype="int16")]
@@ -219,7 +238,7 @@ def _chunks_into(rec, levels, step=0.05):
 def test_a_pause_hands_over_the_sentence_so_far_and_speaking_again_outdates_it():
     import threading
 
-    from opensky.voice import Recorder
+    from dekhao.voice import Recorder
 
     rec, paused, done = Recorder(), [], threading.Event()
     rec._arm(on_level=None, on_done=done.set, continuous=True,
@@ -231,11 +250,11 @@ def test_a_pause_hands_over_the_sentence_so_far_and_speaking_again_outdates_it()
     assert rec.version == second  # the last pause is still current when the sentence ends
 
 
-def test_looking_for_microphones_never_restarts_the_sound_system_while_opensky_talks(monkeypatch):
+def test_looking_for_microphones_never_restarts_the_sound_system_while_dekhao_talks(monkeypatch):
     import sys
     from types import SimpleNamespace
 
-    from opensky import voice
+    from dekhao import voice
 
     restarts = []
     fake = SimpleNamespace(_terminate=lambda: restarts.append("off"), _initialize=lambda: restarts.append("on"))
@@ -247,10 +266,10 @@ def test_looking_for_microphones_never_restarts_the_sound_system_while_opensky_t
     assert restarts == ["off", "on"]
 
 
-def test_the_microphone_does_not_take_opensky_s_own_voice_for_the_user():
+def test_the_microphone_does_not_take_dekhao_s_own_voice_for_the_user():
     import numpy as np
 
-    from opensky.voice import Recorder
+    from dekhao.voice import Recorder
 
     loud, quiet = np.full((800, 1), 8000, dtype="int16"), np.zeros((800, 1), dtype="int16")
     rec, done = Recorder(), threading.Event()
@@ -258,7 +277,7 @@ def test_the_microphone_does_not_take_opensky_s_own_voice_for_the_user():
     speaking = [True]
     rec.deaf = lambda: speaking[0]
     now = 0.0
-    for block in [loud] * 40 + [quiet] * 40:  # OpenSky answers out loud
+    for block in [loud] * 40 + [quiet] * 40:  # Dekhao answers out loud
         now += 0.05
         rec._chunk(block, now)
     assert rec._chunks == [] and rec.heard_at == now  # nothing kept, yet the microphone still counts as alive
@@ -274,7 +293,7 @@ def test_the_microphone_does_not_take_opensky_s_own_voice_for_the_user():
 
 
 def _sentence_end(levels, step=0.05):
-    from opensky.voice import SilenceDetector
+    from dekhao.voice import SilenceDetector
 
     detector = SilenceDetector()
     for i, level in enumerate(levels):
@@ -284,7 +303,7 @@ def _sentence_end(levels, step=0.05):
 
 
 def _events(levels, step=0.05):
-    from opensky.voice import SilenceDetector
+    from dekhao.voice import SilenceDetector
 
     detector = SilenceDetector()
     events = [(round(i * step, 2), detector.feed(level, i * step)) for i, level in enumerate(levels)]
@@ -324,8 +343,8 @@ def test_talking_from_the_first_moment_still_ends_the_sentence():
     assert ended is not None and ended < 2.0 + 1.0
 
 
-def test_opensky_with_no_command_prints_help(capsys):
-    from opensky.cli import main
+def test_dekhao_with_no_command_prints_help(capsys):
+    from dekhao.cli import main
 
     assert main([]) == 0
     assert "engine" in capsys.readouterr().out
@@ -336,7 +355,7 @@ def test_the_engine_and_the_desktop_app_carry_one_version():
     import re
     from pathlib import Path
 
-    from opensky import __version__
+    from dekhao import __version__
 
     root = Path(__file__).resolve().parent.parent
     pyproject = re.search(r'^version = "([^"]+)"', (root / "pyproject.toml").read_text(encoding="utf-8"), re.M)
@@ -383,7 +402,7 @@ def _fake_sounddevice(monkeypatch):
 
 
 def test_recorder_opens_the_chosen_microphone(monkeypatch):
-    from opensky.voice import Recorder, input_devices
+    from dekhao.voice import Recorder, input_devices
 
     _fake_sounddevice(monkeypatch)
     # One microphone under two host APIs: bare "USB headset" matches both and
@@ -396,18 +415,18 @@ def test_recorder_opens_the_chosen_microphone(monkeypatch):
 
 
 def test_recorder_falls_back_to_the_default_when_the_chosen_mic_is_gone(monkeypatch):
-    from opensky.voice import Recorder
+    from dekhao.voice import Recorder
 
     _fake_sounddevice(monkeypatch)
     rec = Recorder("Unplugged headset")
-    rec.start()  # must not leave OpenSky deaf
+    rec.start()  # must not leave Dekhao deaf
     assert [call["device"] for call in _FakeStream.opened] == ["Unplugged headset", None]
     assert rec.recording
     rec.stop()
 
 
 def test_recorder_without_a_choice_uses_the_system_default(monkeypatch):
-    from opensky.voice import Recorder
+    from dekhao.voice import Recorder
 
     _fake_sounddevice(monkeypatch)
     rec = Recorder()
@@ -417,7 +436,7 @@ def test_recorder_without_a_choice_uses_the_system_default(monkeypatch):
 
 
 def test_recorder_never_opens_a_second_stream_over_the_first(monkeypatch):
-    from opensky.voice import Recorder
+    from dekhao.voice import Recorder
 
     _fake_sounddevice(monkeypatch)
     rec = Recorder()
@@ -436,27 +455,27 @@ def test_recorder_never_opens_a_second_stream_over_the_first(monkeypatch):
 # -- focus ------------------------------------------------------------------
 
 
-def test_opensky_is_not_in_front_without_the_desktop_shell(monkeypatch):
-    from opensky import context
+def test_dekhao_is_not_in_front_without_the_desktop_shell(monkeypatch):
+    from dekhao import context
 
-    monkeypatch.delenv("OPENSKY_SHELL_PID", raising=False)
+    monkeypatch.delenv("DEKHAO_SHELL_PID", raising=False)
     monkeypatch.setattr(context, "foreground_handle", lambda: 42)
-    assert context.opensky_in_front() is False
+    assert context.dekhao_in_front() is False
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="window ownership is read from Windows")
 @pytest.mark.parametrize("owner, in_front", [(4321, True), (999, False)])
-def test_opensky_is_in_front_when_the_shell_owns_the_window(monkeypatch, owner, in_front):
+def test_dekhao_is_in_front_when_the_shell_owns_the_window(monkeypatch, owner, in_front):
     import ctypes
 
-    from opensky import context
+    from dekhao import context
 
     def owner_of(handle, pid):
         assert handle == 42
         pid._obj.value = owner
         return 1
 
-    monkeypatch.setenv("OPENSKY_SHELL_PID", "4321")
+    monkeypatch.setenv("DEKHAO_SHELL_PID", "4321")
     monkeypatch.setattr(context, "foreground_handle", lambda: 42)
     monkeypatch.setattr(ctypes.windll.user32, "GetWindowThreadProcessId", owner_of)
-    assert context.opensky_in_front() is in_front
+    assert context.dekhao_in_front() is in_front

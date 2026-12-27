@@ -19,7 +19,7 @@ const GROUPS: [Provider['kind'], string][] = [
   ['local', 'On this PC'],
 ];
 
-const api = window.opensky;
+const api = window.dekhao;
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const form = $<HTMLFormElement>('.layout');
 const nav = $('.providers');
@@ -125,7 +125,7 @@ function select(provider: Provider): void {
     const badge = $('.badge');
     badge.textContent = provider.installed ? 'Installed' : 'Not installed';
     badge.className = provider.installed ? 'badge' : 'badge badge--off';
-    $<HTMLAnchorElement>('.detail__install').href = INSTALL[provider.id] ?? 'https://abhishek764.github.io/opensky/';
+    $<HTMLAnchorElement>('.detail__install').href = INSTALL[provider.id] ?? 'https://github.com/Srijond/Dekhao_AI';
     $('.sign-in').textContent = provider.sign_in;
   }
   renderNav();
@@ -157,6 +157,7 @@ async function load(): Promise<void> {
   $('#speed_out').textContent = speedLabel(config.mouse_speed);
   $<HTMLInputElement>('#confirm_all_actions').checked = config.confirm_all_actions;
   $<HTMLInputElement>('#grab_selection').checked = config.grab_selection;
+  $<HTMLInputElement>('#voice').checked = config.voice;
   $<HTMLInputElement>('#wake_word').checked = config.wake_word;
   $<HTMLInputElement>('#speak_captions').checked = config.speak_captions;
   $<HTMLInputElement>('#speak_captions').disabled = !loaded.can_speak;
@@ -179,7 +180,7 @@ function setHotkey(value: string): void {
     .split('+')
     .filter(Boolean)
     .map((part) => part.replace(/[<>]/g, ''))
-    .map((part) => (part === 'cmd' ? 'Win' : part.length === 1 ? part.toUpperCase() : part[0].toUpperCase() + part.slice(1)))
+    .map((part) => (part === 'cmd' ? (navigator.platform.startsWith('Mac') ? 'Cmd' : 'Win') : part.length === 1 ? part.toUpperCase() : part[0].toUpperCase() + part.slice(1)))
     .join(' + ');
 }
 
@@ -235,6 +236,7 @@ async function save(): Promise<void> {
       mouse_speed: Number(speed.value),
       confirm_all_actions: $<HTMLInputElement>('#confirm_all_actions').checked,
       grab_selection: $<HTMLInputElement>('#grab_selection').checked,
+      voice: $<HTMLInputElement>('#voice').checked,
       wake_word: $<HTMLInputElement>('#wake_word').checked,
       speak_captions: $<HTMLInputElement>('#speak_captions').checked,
       speaker_voice: document.querySelector<HTMLInputElement>('input[name="voice"]:checked')?.value ?? settings!.config.speaker_voice,
@@ -244,7 +246,7 @@ async function save(): Promise<void> {
     })) as { ready: boolean };
     await load();
     say(
-      result.ready ? 'Saved. Press the hotkey and tell OpenSky what to do.' : selected.kind === 'plan' ? 'Saved. Install the tool and sign in, then it is ready.' : 'Saved, but this provider still needs a key.',
+      result.ready ? 'Saved. Press the hotkey and tell Dekhao what to do.' : selected.kind === 'plan' ? 'Saved. Install the tool and sign in, then it is ready.' : 'Saved, but this provider still needs a key.',
       result.ready ? 'ok' : 'error',
     );
   } catch (error) {

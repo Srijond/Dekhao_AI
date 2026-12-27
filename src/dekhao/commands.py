@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 from dataclasses import dataclass, replace
 
-Step = tuple  # ("press", [keys]) | ("type", text) | ("scroll", clicks, + is up)
+Step = tuple  # ("press", [keys]) | ("type", text) | ("scroll", clicks, + is up) | ("mac", function in mac.py, *args)
+MAC = sys.platform == "darwin"
 
 SCROLL = 5
 SCROLL_A_LOT = 15
@@ -83,6 +85,27 @@ TABLE: list[tuple[str, str, list[Step]]] = [
 # "Again" right after one of these does it once more: moving through a page, a zoom, the volume, tabs.
 AGAIN_PRESSES = {("ctrl", "add"), ("ctrl", "subtract"), ("volumeup",), ("volumedown",), ("pagedown",), ("pageup",),
                  ("ctrl", "tab"), ("ctrl", "shift", "tab")}
+# The table is written with Windows shortcuts. On macOS Ctrl becomes Cmd, except for these.
+MAC_STEPS: dict[tuple[str, ...], Step] = {
+    ("ctrl", "add"): ("press", ["command", "="]),
+    ("ctrl", "subtract"): ("press", ["command", "-"]),
+    ("ctrl", "home"): ("press", ["command", "up"]),
+    ("ctrl", "end"): ("press", ["command", "down"]),
+    ("ctrl", "tab"): ("press", ["ctrl", "tab"]),
+    ("ctrl", "shift", "tab"): ("press", ["ctrl", "shift", "tab"]),
+    ("ctrl", "y"): ("press", ["command", "shift", "z"]),
+    ("alt", "left"): ("press", ["command", "["]),
+    ("alt", "right"): ("press", ["command", "]"]),
+    ("alt", "tab"): ("press", ["command", "tab"]),
+    ("alt", "f4"): ("mac", "close_window"),
+    ("f5",): ("press", ["command", "r"]),
+    ("f11",): ("press", ["ctrl", "command", "f"]),
+    ("win", "down"): ("press", ["command", "m"]),
+    ("win", "up"): ("mac", "maximize_window"),
+    ("win", "d"): ("mac", "show_desktop"),
+    ("delete",): ("press", ["backspace"]),  # the key labelled "delete" on a Mac
+}
+MAC_VOLUME_STEP = 2  # percent for each volume key press in the table
 AGAIN_SECONDS = 15.0
 AGAIN = re.compile(r"^(?:again|once more|one more time|more|keep (?:going|scrolling)|scroll more|(?:a )?(?:little|bit) more"
                    r"|a little|a bit more)$", re.I)
@@ -103,7 +126,31 @@ def _clean(text: str) -> str:
     return text
 
 
+def for_mac(command: Command) -> Command:
+    """The same command with the shortcuts macOS uses."""
+    steps: list[Step] = []
+    for step in command.steps:
+        keys = tuple(step[1]) if step[0] == "press" else ()
+        if keys in (("volumeup",), ("volumedown",)):
+            change = MAC_VOLUME_STEP * len(command.steps) * (1 if keys == ("volumeup",) else -1)
+            return replace(command, steps=[("mac", "change_volume", change)])  # one change, not five
+        if keys in MAC_STEPS:
+            step = MAC_STEPS[keys]
+        elif keys and keys[0] == "ctrl":
+            step = ("press", ["command", *keys[1:]])
+        steps.append(step)
+    return replace(command, steps=steps)
+
+
+def _here(command: Command | None) -> Command | None:
+    return for_mac(command) if command is not None and MAC else command
+
+
 def parse(text: str) -> Command | None:
+    return _here(_parse(text))
+
+
+def _parse(text: str) -> Command | None:
     said = _clean(text)
     if not said or len(said) > MAX_COMMAND:
         return None
@@ -143,13 +190,13 @@ class Recall:
                 return None  # nothing to repeat: the model works out what "more" means
             self.at = now  # the command said in full stays the one repeated: "a little more" twice is two halves
             if not LITTLE.search(said):
-                return self.last
-            return replace(self.last, steps=[("scroll", round(s[1] / 2)) if s[0] == "scroll" else s
-                                             for s in self.last.steps])  # a key press can't be halved
-        command = parse(text)
+                return _here(self.last)
+            return _here(replace(self.last, steps=[("scroll", round(s[1] / 2)) if s[0] == "scroll" else s
+                                                   for s in self.last.steps]))  # a key press can't be halved
+        command = _parse(text)
         if command is not None and _repeatable(command):
             self.last, self.at = command, now
-        return command
+        return _here(command)
 
 
 def run(command: Command, executor) -> None:
@@ -161,3 +208,5 @@ def run(command: Command, executor) -> None:
             executor.type_text(step[1])
         elif kind == "scroll":
             executor.scroll(step[1])
+        elif kind == "mac":
+            executor.mac(*step[1:])

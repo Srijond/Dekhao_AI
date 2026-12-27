@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 from conftest import FakeClient, FakeTime, make_shot, reply, tool_call
 
-from opensky.agent import Agent
-from opensky.tools import ToolBox
+from dekhao.agent import Agent
+from dekhao.tools import ToolBox
 
 
 def _images(request) -> int:
@@ -177,7 +177,7 @@ STEP_RE = re.compile(
 
 
 def _timed_records(caplog):
-    return [r for r in caplog.records if r.name == "opensky.agent" and r.getMessage().startswith("step ")]
+    return [r for r in caplog.records if r.name == "dekhao.agent" and r.getMessage().startswith("step ")]
 
 
 def test_each_model_step_logs_its_timing(executor, caplog):
@@ -191,7 +191,7 @@ def test_each_model_step_logs_its_timing(executor, caplog):
         now[0] += 1.0
         return now[0]
     agent, _ = make_agent(client, executor, clock=clock)
-    with caplog.at_level(logging.INFO, logger="opensky.agent"):
+    with caplog.at_level(logging.INFO, logger="dekhao.agent"):
         assert agent.run("click it") == "Done."
     assert len(client.requests) == 2  # one acting step, one answer step
     records = _timed_records(caplog)
@@ -212,7 +212,7 @@ def test_timing_comes_from_the_injected_clock(executor, caplog):
         reply("Done."),
     ])
     agent, _ = make_agent(client, executor, clock=lambda: 0.0)
-    with caplog.at_level(logging.INFO, logger="opensky.agent"):
+    with caplog.at_level(logging.INFO, logger="dekhao.agent"):
         agent.run("click it")
     msgs = [r.getMessage() for r in _timed_records(caplog)]
     assert msgs == [
@@ -256,7 +256,7 @@ def test_model_duration_excludes_action_time(executor, caplog):
     client = TimingClient()
     executor.click = slow_click
     agent, _ = make_agent(client, executor, clock=clock)
-    with caplog.at_level(logging.INFO, logger="opensky.agent"):
+    with caplog.at_level(logging.INFO, logger="dekhao.agent"):
         agent.run("click it")
     msgs = [r.getMessage() for r in _timed_records(caplog)]
     step1 = STEP_RE.match(msgs[0])
@@ -397,11 +397,11 @@ def test_each_streamed_call_runs_before_the_reply_has_finished(executor):
 
 
 def test_streamed_calls_without_an_index_are_kept_apart(executor):
-    first = [_chunk(id="a", name="press_keys", arguments='{"keys": ["ctrl", "t"]}'),
+    first = [_chunk(id="a", name="press_keys", arguments='{"keys": ["mod", "t"]}'),
              _chunk(id="b", name="type_text", arguments='{"text": "news"}')]
     agent, _ = make_agent(StreamingClient(executor, first, [_chunk(content="Done.")]), executor)
     agent.run("new tab, type news")
-    assert executor.calls == [("press", ("ctrl", "t")), ("type", "news")]
+    assert executor.calls == [("press", ("mod", "t")), ("type", "news")]
 
 
 def test_stopping_mid_stream_leaves_every_call_answered(executor):
@@ -420,7 +420,7 @@ def test_stopping_mid_stream_leaves_every_call_answered(executor):
 
 
 def test_the_list_of_controls_goes_with_each_screenshot_and_leaves_with_it(executor):
-    from opensky.elements import Element
+    from dekhao.elements import Element
 
     class Reader:
         def read(self, screen):
@@ -437,7 +437,7 @@ def test_the_list_of_controls_goes_with_each_screenshot_and_leaves_with_it(execu
 
 
 def test_pressing_a_send_button_waits_for_review_even_unflagged(executor):
-    from opensky.elements import Element
+    from dekhao.elements import Element
 
     class Reader:
         def read(self, screen):

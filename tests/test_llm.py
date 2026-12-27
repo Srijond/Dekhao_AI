@@ -7,9 +7,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from openai import APIConnectionError, NotFoundError
 
-from opensky import api_client
-from opensky.config import Config
-from opensky.llm import make_client
+from dekhao import api_client
+from dekhao.config import Config
+from dekhao.llm import make_client
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ def test_the_connection_is_kept_for_as_long_as_asked(server, monkeypatch):
 
 
 def test_a_subscription_provider_starts_without_loading_the_api_library():
-    code = ("import sys; from opensky.config import Config; from opensky.llm import make_client; "
+    code = ("import sys; from dekhao.config import Config; from dekhao.llm import make_client; "
             "make_client(Config(provider='chatgpt')); sys.exit('openai' in sys.modules)")
     assert subprocess.run([sys.executable, "-c", code], timeout=60).returncode == 0
 

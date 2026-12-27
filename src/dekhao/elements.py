@@ -1,4 +1,4 @@
-"""The controls on screen, read through Windows UI Automation.
+"""The controls on screen, read through Windows UI Automation (mac.py does the same on macOS).
 
 The model gets a numbered list of the foreground window's buttons, fields, links
 and the like next to each screenshot (`#4 button "Send" @812,640`), and can act
@@ -20,7 +20,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any
 
-log = logging.getLogger("opensky.elements")
+log = logging.getLogger("dekhao.elements")
 
 MAX_ELEMENTS = 150  # what one prompt carries
 MAX_NODES = 3000  # what one read walks
@@ -182,7 +182,7 @@ class Reader:
             return []
         pid = ctypes.c_ulong()
         ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value in (os.getpid(), os.getppid()):  # OpenSky's own window
+        if pid.value in (os.getpid(), os.getppid()):  # Dekhao's own window
             return []
         uia, cache = self._state()
         root = uia.ElementFromHandleBuildCache(hwnd, cache)
@@ -261,19 +261,30 @@ def _within(fn, seconds: float) -> None:
 
 
 def primary_screen() -> tuple[int, int, int, int]:
-    """The primary display in physical pixels, as the screenshots show it."""
+    """The primary display in the units the mouse uses: physical pixels, or points on macOS."""
+    if sys.platform == "darwin":
+        from dekhao import mac
+
+        return mac.primary_screen()
     import ctypes
 
     metrics = ctypes.windll.user32.GetSystemMetrics
     return 0, 0, metrics(0), metrics(1)
 
 
-def make_reader() -> Reader | None:
-    """A reader on Windows with comtypes installed; None elsewhere, and the model works from pixels alone."""
-    if sys.platform != "win32":
+def make_reader(private: list[str] | None = None, scope=None):
+    """A reader on Windows (with comtypes) and macOS; None elsewhere, and the model works from pixels alone.
+
+    `private` names the apps whose controls are never read, and `scope` the one window to keep to (macOS).
+    """
+    if sys.platform not in ("win32", "darwin"):
         return None
     try:
+        if sys.platform == "darwin":
+            from dekhao import mac
+
+            return mac.Reader(private=private or (), scope=scope)
         return Reader()
     except Exception:
-        log.warning("UI Automation is not available; the model works from the screenshot alone", exc_info=True)
+        log.warning("the accessibility API is not available; the model works from the screenshot alone", exc_info=True)
         return None

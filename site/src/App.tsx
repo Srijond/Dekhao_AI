@@ -14,9 +14,9 @@ function Nav() {
   return (
     <header className="nav">
       <div className="nav__inner">
-        <a className="wordmark pill" href="#top" aria-label="OpenSky home">
+        <a className="wordmark pill" href="#top" aria-label="Dekhao home">
           <img src={asset('logo.svg')} width={28} height={28} alt="" />
-          OpenSky
+          Dekhao
         </a>
         <div className="nav__group pill">
           <nav aria-label="Main">
@@ -52,7 +52,7 @@ function Hero() {
         <div className="container hero__inner">
           <div className="hero__text">
             <BlurIn className="hero__head" text="Computer use, under an open sky." />
-            <p className="lead">Say a task. OpenSky sees your screen and does the clicking.</p>
+            <p className="lead">Say a task. Dekhao sees your screen and does the clicking.</p>
             <div className="actions">
               <Button kind="primary" href={INSTALLER}>Download for Windows</Button>
               <Button kind="secondary" href={REPO}>Read the source</Button>
@@ -189,12 +189,12 @@ function Close() {
         <div className="close__side">
           <figure className="close__shot" data-kind="product" data-rise>
             <Tilt>
-            <img src={asset('captures/bar-sorted.png')} width={CAPTURES['bar-sorted'].width} height={CAPTURES['bar-sorted'].height} alt="The OpenSky bar reporting: Done. 214 files moved into Documents, Images, Installers and Archives." loading="lazy" />
+            <img src={asset('captures/bar-sorted.png')} width={CAPTURES['bar-sorted'].width} height={CAPTURES['bar-sorted'].height} alt="The Dekhao bar reporting: Done. 214 files moved into Documents, Images, Installers and Archives." loading="lazy" />
             </Tilt>
           </figure>
           <div className="close__code" data-rise>
             <p className="meta">Or run it from source, with Python 3.10 or newer:</p>
-            <pre><code>{`pip install git+${REPO}\nopensky run "open the Wi-Fi settings"`}</code></pre>
+            <pre><code>{`pip install git+${REPO}\ndekhao run "open the Wi-Fi settings"`}</code></pre>
             <a className="link-btn" href={`${REPO}/blob/main/CONTRIBUTING.md`}>Read the contributing guide</a>
           </div>
         </div>
@@ -207,7 +207,7 @@ function Footer() {
   return (
     <footer className="mast">
       <div className="container">
-        <p className="mast__word" aria-hidden="true">OpenSky</p>
+        <p className="mast__word" aria-hidden="true">Dekhao</p>
         <div className="mast__row">
           <ul className="mast__links">
             <li><a href={REPO}>GitHub</a></li>
@@ -216,7 +216,7 @@ function Footer() {
             <li><a href={`${REPO}/blob/main/SECURITY.md`}>Security</a></li>
             <li><a href={`${REPO}/blob/main/LICENSE`}>MIT License</a></li>
           </ul>
-          <p className="meta">OpenSky is an independent project, not affiliated with OpenAI.</p>
+          <p className="meta">Dekhao is an independent project, not affiliated with OpenAI.</p>
         </div>
         <p className="meta mast__credits" data-credits>
           Photographs:{' '}

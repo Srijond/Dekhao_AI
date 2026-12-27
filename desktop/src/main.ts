@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, session, shell, systemPreferences, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
@@ -30,9 +30,9 @@ let overlay: BrowserWindow | null = null;
 let settings: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let barMode: BarMode = 'idle';
-let quitting = false; // only Quit, or "Quit OpenSky", ends the app; nothing else closes its windows
+let quitting = false; // only Quit, or "Quit Dekhao", ends the app; nothing else closes its windows
 const engine = new Engine(engineCommand());
-const hideFromCapture = !process.env.OPENSKY_SHOW_IN_CAPTURE; // set it to take screenshots of OpenSky itself
+const hideFromCapture = !process.env.DEKHAO_SHOW_IN_CAPTURE; // set it to take screenshots of Dekhao itself
 
 const asset = (name: string) =>
   path.join(app.isPackaged ? path.join(process.resourcesPath, 'assets') : path.join(app.getAppPath(), 'assets'), name);
@@ -73,7 +73,7 @@ function create(options: Electron.BrowserWindowConstructorOptions, page: Page): 
   if (page !== 'settings') {
     win.on('close', (event) => {
       if (quitting) return;
-      event.preventDefault(); // Alt+F4 on the bar hides it; OpenSky keeps listening
+      event.preventDefault(); // Alt+F4 on the bar hides it; Dekhao keeps listening
       if (page === 'bar') win.hide();
     });
   }
@@ -82,12 +82,14 @@ function create(options: Electron.BrowserWindowConstructorOptions, page: Page): 
 
 // -- start with Windows --------------------------------------------------------
 
-/** An installed OpenSky starts through Squirrel's Update.exe, which runs the newest version. */
+/** An installed Dekhao starts through Squirrel's Update.exe, which runs the newest version. */
 const updateExe = path.resolve(path.dirname(process.execPath), '..', 'Update.exe');
 // Only an installed copy can start with Windows: a build run from its folder has no Update.exe to point at.
-const installed = app.isPackaged && fs.existsSync(updateExe);
+const mac = process.platform === 'darwin';
+const installed = app.isPackaged && (mac || fs.existsSync(updateExe));
 
 function loginItem(openAtLogin?: boolean): Electron.Settings {
+  if (mac) return { openAtLogin };
   return { openAtLogin, path: updateExe, args: ['--processStart', `"${path.basename(process.execPath)}"`] };
 }
 
@@ -99,9 +101,9 @@ function setStartWithWindows(on: boolean): void {
   if (installed) app.setLoginItemSettings(loginItem(on));
 }
 
-/** On by default: the first run of an installed OpenSky turns it on; after that the tray switch decides. */
+/** On by default: the first run of an installed Dekhao turns it on; after that the tray switch decides. */
 function startWithWindowsOnFirstRun(): void {
-  if (!installed) return;
+  if (!installed || mac) return; // on macOS it stays off until the user turns it on
   const marker = path.join(app.getPath('userData'), 'start-with-windows-set');
   if (fs.existsSync(marker)) return;
   setStartWithWindows(true);
@@ -115,19 +117,29 @@ function deliver(win: BrowserWindow | null, event: EngineEvent | Record<string, 
   if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.event, event);
 }
 
+// On a Mac a panel takes the keyboard without making Dekhao the active app, as Spotlight does,
+// and only a panel may show over another app's full screen.
+const PANEL = mac ? { type: 'panel' } : {};
+
+/** Above every app; on a Mac also on every desktop, and over an app in full screen, which has a desktop of its own. */
+function keepOnTop(win: BrowserWindow): void {
+  win.setAlwaysOnTop(true, 'screen-saver');
+  if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+}
+
 function createOverlay(): void {
   const { bounds } = screen.getPrimaryDisplay();
   overlay = create(
-    { ...bounds, frame: false, transparent: true, focusable: false, resizable: false, skipTaskbar: true, hasShadow: false, enableLargerThanScreen: true },
+    { ...bounds, frame: false, transparent: true, focusable: false, resizable: false, skipTaskbar: true, hasShadow: false, enableLargerThanScreen: true, ...PANEL },
     'overlay',
   );
   overlay.setIgnoreMouseEvents(true);
-  overlay.setAlwaysOnTop(true, 'screen-saver');
+  keepOnTop(overlay);
   overlay.setContentProtection(hideFromCapture); // the model never sees its own drawings
   overlay.once('ready-to-show', () => overlay?.showInactive());
   overlay.on('closed', () => {
     overlay = null;
-    if (!quitting) createOverlay(); // however it went, OpenSky keeps its overlay until Quit
+    if (!quitting) createOverlay(); // however it went, Dekhao keeps its overlay until Quit
   });
 }
 
@@ -140,16 +152,16 @@ function placeBeacon(): void {
 
 function createBeacon(): void {
   beacon = create(
-    { width: BEACON.size, height: BEACON.size, frame: false, transparent: true, focusable: false, resizable: false, skipTaskbar: true, hasShadow: false },
+    { width: BEACON.size, height: BEACON.size, frame: false, transparent: true, focusable: false, resizable: false, skipTaskbar: true, hasShadow: false, ...PANEL },
     'beacon',
   );
   placeBeacon();
-  beacon.setAlwaysOnTop(true, 'screen-saver');
+  keepOnTop(beacon);
   beacon.setContentProtection(hideFromCapture); // never in the model's screenshots
   beacon.once('ready-to-show', () => beacon?.showInactive());
   beacon.on('closed', () => {
     beacon = null;
-    if (!quitting) createBeacon(); // however it went, OpenSky keeps its beacon until Quit
+    if (!quitting) createBeacon(); // however it went, Dekhao keeps its beacon until Quit
   });
 }
 
@@ -166,36 +178,102 @@ function createBar(): void {
       fullscreenable: false,
       skipTaskbar: true,
       hasShadow: false,
+      ...PANEL,
     },
     'bar',
   );
-  bar.setAlwaysOnTop(true, 'screen-saver');
+  keepOnTop(bar);
   bar.setContentProtection(hideFromCapture);
   bar.on('closed', () => {
     bar = null;
-    if (!quitting) createBar(); // however it went, OpenSky keeps its bar until Quit
+    if (!quitting) createBar(); // however it went, Dekhao keeps its bar until Quit
   });
   bar.on('blur', () => {
     if (barMode === 'idle' || barMode === 'done') bar?.hide();
   });
 }
 
+// On a Mac the bar can stop appearing for good: Electron goes on calling it visible and focused, while macOS no
+// longer has it on any desktop, and showing it again does nothing. A new window does appear, so once the engine
+// has twice not found the bar on screen, a new one takes its place and is told what the old one knew.
+const BAR_CHECK_MS = 400;
+let barCheck: NodeJS.Timeout | undefined;
+let barStory: EngineEvent[] = []; // what the bar was told since it last started afresh
+
+function tellBar(event: EngineEvent): void {
+  if (event.type === 'level') return deliver(bar, event);
+  const fresh = event.type === 'summon' ? barMode === 'idle' || barMode === 'done' : event.type === 'working' && event.on && barMode !== 'working';
+  if (fresh) barStory = [];
+  barStory.push(event);
+  deliver(bar, event);
+}
+
+async function seen(win: BrowserWindow): Promise<boolean> {
+  if (win.isDestroyed() || !win.isVisible()) return true; // hidden on purpose
+  return (await engine.request('bar.seen', { window: Number(win.getMediaSourceId().split(':')[1]) })) !== false;
+}
+
+function checkBar(): void {
+  if (!mac) return;
+  clearTimeout(barCheck);
+  barCheck = setTimeout(async () => {
+    const win = bar;
+    if (!win) return;
+    try {
+      if (await seen(win)) return;
+      await new Promise((resolve) => setTimeout(resolve, BAR_CHECK_MS)); // it may be on its way
+      if ((await seen(win)) || win !== bar) return;
+    } catch {
+      return; // no engine to ask
+    }
+    console.error('[bar] macOS lost the window; making a new one');
+    replaceBar(win);
+  }, BAR_CHECK_MS);
+}
+
+function replaceBar(lost: BrowserWindow): void {
+  const [story, idle] = [barStory, barMode === 'idle'];
+  lost.destroy(); // its 'closed' makes the new one
+  const win = bar;
+  win?.webContents.once('did-finish-load', () => {
+    for (const event of story) deliver(win, event);
+    if (idle) win.show(); // in the other modes its layout shows it
+    if (idle && !voiceOn) win.focus();
+  });
+}
+
 const BAR_LINGER_MS = 12_000; // an idle or finished bar steps aside on its own
 let hideTimer: NodeJS.Timeout | undefined;
 
-// OpenSky is driven by voice, so the bar never takes focus: keys go on reaching the user's app.
-function showBar(label = ''): void {
+let voiceOn = true;
+
+// With voice on, the bar opens without the keyboard, so keys go on reaching the user's app; a click in it takes
+// the keyboard. With voice off, or when opened from the menu (`typing`), it is ready to type in.
+function showBar(label = '', typing = !voiceOn): void {
   if (!bar) return;
-  deliver(bar, { type: 'summon', label });
-  bar.showInactive();
+  tellBar({ type: 'summon', label });
+  if (typing) {
+    bar.show();
+    bar.focus();
+  } else bar.showInactive();
   bar.moveTop();
+  checkBar();
+}
+
+function setVoice(on: boolean): void {
+  voiceOn = on;
+  if (on && mac) void systemPreferences.askForMediaAccess('microphone'); // macOS asks once; the engine's sound comes through this app
 }
 
 function layoutBar(mode: BarMode, height: number): void {
   if (!bar) return;
   barMode = mode;
   clearTimeout(hideTimer);
-  if (mode === 'idle' || mode === 'done') hideTimer = setTimeout(() => bar?.hide(), BAR_LINGER_MS);
+  if (mode === 'idle' || mode === 'done') {
+    hideTimer = setTimeout(() => {
+      if (!bar?.isFocused()) bar?.hide(); // someone may be typing; it hides when it loses the keyboard
+    }, BAR_LINGER_MS);
+  }
   const area = screen.getPrimaryDisplay().workArea;
   if (mode === 'working') {
     // A small pill at the bottom: the user can stop the task or change it from here.
@@ -207,7 +285,10 @@ function layoutBar(mode: BarMode, height: number): void {
       x: Math.round(area.x + (area.width - PILL.width) / 2),
       y: area.y + area.height - PILL.height - 12,
     });
+    if (bar.isFocused()) bar.hide(); // give the keyboard back to the user's app: the agent is about to type there
     if (!bar.isVisible()) bar.showInactive();
+    checkBar();
+    engine.send('bar.aside'); // keys typed from now on reach the user's app
     return;
   }
   bar.setIgnoreMouseEvents(false);
@@ -222,6 +303,7 @@ function layoutBar(mode: BarMode, height: number): void {
     bar.show();
     bar.moveTop();
     bar.focus();
+    checkBar();
   }
 }
 
@@ -232,7 +314,7 @@ function openSettings(): void {
     return;
   }
   settings = create(
-    { width: 880, height: 680, minWidth: 760, minHeight: 560, title: 'OpenSky settings', autoHideMenuBar: true, backgroundColor: '#fbf8f1' },
+    { width: 880, height: 680, minWidth: 760, minHeight: 560, title: 'Dekhao settings', autoHideMenuBar: true, backgroundColor: '#fbf8f1' },
     'settings',
   );
   settings.once('ready-to-show', () => settings?.show());
@@ -245,20 +327,20 @@ function openSettings(): void {
 function createTray(): void {
   const image = nativeImage.createFromPath(asset('tray.png')).resize({ width: 16, height: 16 });
   tray = new Tray(image);
-  tray.setToolTip('OpenSky');
+  tray.setToolTip('Dekhao');
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Open OpenSky', click: () => showBar() },
+      { label: 'Open Dekhao', click: () => showBar('', true) },
       { label: 'Settings', click: openSettings },
       {
-        label: 'Start with Windows',
+        label: mac ? 'Start at login' : 'Start with Windows',
         type: 'checkbox',
         checked: startsWithWindows(),
         enabled: installed, // a copy that is not installed has nothing to start
         click: (item) => setStartWithWindows(item.checked),
       },
       { type: 'separator' },
-      { label: 'Quit OpenSky', click: () => app.quit() },
+      { label: 'Quit Dekhao', click: () => app.quit() },
     ]),
   );
   tray.on('click', () => showBar());
@@ -276,6 +358,9 @@ function toDip(event: EngineEvent): EngineEvent {
     const geom = { ...(args.geom as Record<string, unknown>) };
     for (const key of GEOMETRY_KEYS) if (typeof geom[key] === 'number') geom[key] = (geom[key] as number) / scale;
     args.geom = geom;
+  }
+  if (Array.isArray(args.items)) {
+    args.items = (args.items as { n: number; x: number; y: number }[]).map((i) => ({ ...i, x: i.x / scale, y: i.y / scale }));
   }
   return { ...event, args };
 }
@@ -300,22 +385,27 @@ function route(event: EngineEvent): void {
       return;
     case 'working':
       deliver(overlay, event.on ? { ...event, at: pointerOnOverlay() } : event); // its cursor sets off from the user's
-      deliver(bar, event);
+      tellBar(event);
       deliver(beacon, event);
       return;
     case 'level':
     case 'recording':
-      deliver(bar, event);
+      tellBar(event);
       deliver(beacon, event);
       return;
+    case 'voice':
+      setVoice(Boolean(event.on));
+      tellBar(event);
+      return;
     case 'ready':
+      setVoice(event.voice_on !== false);
       if (!event.ready) openSettings();
       return;
-    case 'quit': // the user said "Quit OpenSky"
+    case 'quit': // the user said "Quit Dekhao"
       app.quit();
       return;
     default:
-      deliver(bar, event);
+      tellBar(event);
       deliver(settings, event);
   }
 }

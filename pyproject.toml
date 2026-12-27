@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "opensky"
+name = "dekhao"
 version = "0.3.0"
 description = "Open-source desktop agent: tell it what to do by text or voice, watch it see your screen, click, type and annotate."
 readme = "README.md"
@@ -25,6 +25,8 @@ dependencies = [
   "pyperclip>=1.8",
   "pynput>=1.7.6",
   "keyring>=24",
+  "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",  # Accessibility: the controls on screen
+  "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
   "comtypes>=1.4; sys_platform == 'win32'",  # UI Automation: the controls on screen
 ]
 
@@ -34,10 +36,10 @@ speak = ["pocket-tts>=4", "sounddevice>=0.4.6", "numpy>=1.24"]  # says captions 
 dev = ["pytest>=8", "numpy>=1.24"]  # the voice tests build audio with numpy
 
 [project.scripts]
-opensky = "opensky.cli:main"
+dekhao = "dekhao.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/opensky"]
+packages = ["src/dekhao"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

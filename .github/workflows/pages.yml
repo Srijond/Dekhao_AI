@@ -1,9 +1,6 @@
 name: Website
 
-on:
-  push:
-    branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+on:  # by hand only: turn on GitHub Pages for the repository first
   workflow_dispatch:
 
 permissions:

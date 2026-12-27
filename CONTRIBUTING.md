@@ -1,29 +1,29 @@
-# Contributing to OpenSky
+# Contributing to Dekhao
 
-Thanks for helping. OpenSky is small on purpose, so one person can read the
+Thanks for helping. Dekhao is small on purpose, so one person can read the
 whole thing in an afternoon. Please keep it that way.
 
 ## Ways to help
 
 - **Try it and report what broke.** Include your OS, model, and what you asked.
-- **Pick an issue.** Look for [`good first issue`](https://github.com/Abhishek764/opensky/labels/good%20first%20issue)
-  and [`help wanted`](https://github.com/Abhishek764/opensky/labels/help%20wanted).
+- **Pick an issue.** Look for [`good first issue`](https://github.com/Srijond/Dekhao_AI/labels/good%20first%20issue)
+  and [`help wanted`](https://github.com/Srijond/Dekhao_AI/labels/help%20wanted).
 - **Take a roadmap item.** Open an issue first so we can agree on the shape.
 - **Improve the docs.** If something confused you, it will confuse others.
 
 ## Set up
 
 ```bash
-git clone https://github.com/<you>/opensky.git
-cd opensky
+git clone https://github.com/<you>/Dekhao_AI.git
+cd Dekhao_AI
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e ".[dev,voice]"
 pytest
 ```
 
-Run the app with `opensky`, or one task with `opensky run "..."`.
-`opensky doctor --ping` checks your setup.
+Run the app with `dekhao`, or one task with `dekhao run "..."`.
+`dekhao doctor --ping` checks your setup.
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before larger changes.
 
@@ -48,7 +48,7 @@ request with open conversations.
 
 ### Adding a tool
 
-1. Add its schema to `SCHEMAS` in `src/opensky/tools.py`.
+1. Add its schema to `SCHEMAS` in `src/dekhao/tools.py`.
 2. Handle it in `ToolBox.call`. Return `acted=True` if it changes the screen.
 3. If it can do damage, add it to `ACTION_TOOLS` in `safety.py` and cover it in
    `needs_review`.
@@ -57,7 +57,7 @@ request with open conversations.
 
 ### Adding a provider preset
 
-Add a line to `PRESETS` in `src/opensky/config.py` and a row to the models
+Add a line to `PRESETS` in `src/dekhao/config.py` and a row to the models
 table in the README. The provider must speak the OpenAI Chat Completions API
 with tool calls and image input.
 

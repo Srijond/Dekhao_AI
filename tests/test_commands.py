@@ -1,6 +1,13 @@
 import pytest
 
-from opensky.commands import Recall, parse
+from dekhao import commands
+from dekhao.commands import Recall, parse
+
+
+@pytest.fixture(autouse=True)
+def not_a_mac(monkeypatch):
+    """These check the table as written; test_mac.py checks what macOS makes of it."""
+    monkeypatch.setattr(commands, "MAC", False)
 
 
 @pytest.mark.parametrize("said, steps", [

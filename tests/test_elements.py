@@ -1,5 +1,5 @@
-from opensky.elements import Element, Node, flatten, lines, match
-from opensky.screen import Screenshot
+from dekhao.elements import Element, Node, flatten, lines, match
+from dekhao.screen import Screenshot
 from PIL import Image
 
 SCREEN = (0, 0, 1920, 1080)

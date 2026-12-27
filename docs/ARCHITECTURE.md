@@ -1,6 +1,6 @@
 # Architecture
 
-OpenSky is a Python engine behind an Electron desktop app. This page explains
+Dekhao is a Python engine behind an Electron desktop app. This page explains
 how the parts fit together so you can find your way around before changing
 anything.
 
@@ -15,10 +15,10 @@ anything.
 ## Modules
 
 ```
-src/opensky/
+src/dekhao/
   cli.py        entry point: engine, run, init, doctor
-  engine.py     `opensky engine`: JSON lines on stdin/stdout for the desktop app
-  config.py     Config dataclass, provider presets, ~/.opensky/config.json
+  engine.py     `dekhao engine`: JSON lines on stdin/stdout for the desktop app
+  config.py     Config dataclass, provider presets, ~/.dekhao/config.json
   secrets.py    API keys in the OS keychain (keyring)
   llm.py        picks the client for the provider
   api_client.py the OpenAI-compatible one, with a connection that stays open
@@ -35,13 +35,13 @@ src/opensky/
   elements.py   the controls on screen, through UI Automation
 desktop/src/
   main.ts       windows (bar, overlay, settings, beacon), tray, engine process
-  engine.ts     starts `opensky engine` and speaks its protocol
+  engine.ts     starts `dekhao engine` and speaks its protocol
   ui/           the windows' scripts; cursor.ts and flight.ts are the cursor on the overlay
 ```
 
 Dependencies point one way: `engine` → `agent` → `tools` → `actions`/`screen`.
 `agent` knows nothing about the desktop app, so it runs the same in the
-terminal (`opensky run`) and in tests.
+terminal (`dekhao run`) and in tests.
 
 ## The loop
 
@@ -82,7 +82,7 @@ The engine makes itself per-monitor DPI aware on Windows, so capture (mss)
 and input (pyautogui, pynput) use physical pixels. Overlay drawing goes to the
 desktop app in screen pixels, and the overlay window maps them to its own.
 
-The overlay covers the whole screen, so whatever moves on it for long (OpenSky's
+The overlay covers the whole screen, so whatever moves on it for long (Dekhao's
 cursor, the frame around the screen) is an element animated with `transform` or
 `opacity`, which costs no repaint. The canvas under it is redrawn only while a
 drawing or a caption is up. No action waits for an animation.

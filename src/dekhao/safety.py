@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from opensky.actions import normalize_keys
+from dekhao.actions import normalize_keys
 
 ACTION_TOOLS = {"press", "click", "double_click", "right_click", "drag", "type_text", "press_keys", "scroll", "open"}
 
@@ -20,28 +20,45 @@ _RISKY_COMBOS = [
     {"command", "backspace"},
     {"command", "delete"},
     {"ctrl", "shift", "delete"},
+    {"command", "enter"},  # sends in Mail, Slack and most web forms on macOS
+    {"command", "shift", "d"},  # sends in Mail on macOS
 ]
 
-_RISKY_OPEN_SUFFIXES = (".exe", ".msi", ".bat", ".cmd", ".ps1", ".sh", ".command", ".app", ".scr", ".vbs")
+_RISKY_OPEN_SUFFIXES = (".exe", ".msi", ".bat", ".cmd", ".ps1", ".sh", ".command", ".app", ".scr", ".vbs",
+                        ".dmg", ".pkg", ".mpkg", ".scpt", ".workflow")
 
-_RISKY_WORDS = ("rm -rf", "del /", "format ", "drop table", "shutdown", "mkfs")
+_RISKY_WORDS = ("rm -rf", "del /", "format ", "drop table", "shutdown", "mkfs", "rm -r", "rm -f", "sudo ",
+                "diskutil erase")
 
 # A control with one of these words in its name sends, pays, deletes or is otherwise hard to undo.
 _RISKY_CONTROL = re.compile(r"\b(?:send|delete|remove|erase|discard|pay|buy|purchase|order|checkout|submit|post|publish|"
-                            r"transfer|uninstall|reset|sign out|log out)\b", re.I)
+                            r"transfer|uninstall|reset|sign out|log out|(?:to|empty) (?:the )?(?:trash|bin)|don['’]t save|"
+                            r"replace|install|restart|shut down)\b", re.I)
+
+CLICKS = {"press", "click", "double_click", "drag"}
 
 
 def risky_control(control: str) -> bool:
     return bool(_RISKY_CONTROL.search(control))
 
 
+def presses_key(name: str, args: dict) -> str | None:
+    """"enter" or "space" when the action presses that key alone, or types a line break; else None."""
+    if name == "type_text":
+        return "enter" if "\n" in str(args.get("text", "")) else None
+    if name != "press_keys":
+        return None
+    keys = normalize_keys(list(args.get("keys", [])))
+    return keys[0] if keys in (["enter"], ["space"]) else None
+
+
 def needs_review(name: str, args: dict, confirm_all: bool = False, control: str | None = None) -> bool:
-    """`control` names the listed control the action is on, such as 'button "Send"'."""
+    """`control` names the control the action lands on, such as 'button "Send"', by click or by key."""
     if name not in ACTION_TOOLS:
         return False
     if confirm_all or args.get("sensitive"):
         return True
-    if name == "press" and control and risky_control(control):
+    if control and (name in CLICKS or presses_key(name, args)) and risky_control(control):
         return True
     if name == "press_keys":
         keys = set(normalize_keys(list(args.get("keys", []))))

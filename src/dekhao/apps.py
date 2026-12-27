@@ -146,6 +146,39 @@ def _find_mac_app(spoken: str) -> str | None:
     return None
 
 
+def find_app(spoken: str) -> str | None:
+    """The app a spoken name means on this system."""
+    return _find_mac_app(spoken) if sys.platform == "darwin" else find(spoken)
+
+
+SITES = {
+    "youtube": "https://www.youtube.com", "gmail": "https://mail.google.com", "google": "https://www.google.com",
+    "facebook": "https://www.facebook.com", "messenger": "https://www.messenger.com", "github": "https://github.com",
+    "chatgpt": "https://chatgpt.com", "claude": "https://claude.ai", "linkedin": "https://www.linkedin.com",
+    "instagram": "https://www.instagram.com", "whatsapp": "https://web.whatsapp.com", "x": "https://x.com",
+    "google drive": "https://drive.google.com", "google docs": "https://docs.google.com",
+    "google sheets": "https://sheets.google.com", "google calendar": "https://calendar.google.com",
+    "google maps": "https://maps.google.com", "wikipedia": "https://www.wikipedia.org",
+}
+SITE_IN_RE = re.compile(r"^(?:please\s+)?(?:open|launch|start|go to)\s+(?P<site>.{1,200}?)\s+(?:in|on|with|using)\s+"
+                        r"(?P<app>[\w\s+.-]{1,40}?)[.!]?$", re.I)
+ADDRESS_RE = re.compile(r"^(?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$", re.I)
+
+
+def open_site(text: str, find_app: Callable[[str], str | None] | None = None) -> tuple[str, str] | None:
+    """For "open youtube in chrome": (link, app name), without the model; None when it is anything else."""
+    match = SITE_IN_RE.match(text.strip())
+    if not match:
+        return None
+    site = match["site"].strip()
+    link = SITES.get(site.lower())
+    if link is None and ADDRESS_RE.match(site):
+        link = site if "://" in site else f"https://{site}"
+    if link is None or (find_app or globals()["find_app"])(match["app"]) is None:
+        return None
+    return link, match["app"].strip()
+
+
 OPEN_RE = re.compile(r"^(?:please\s+)?(?:open|launch|start|run)\s+(?P<app>[\w\s+.-]{1,40}?)[.!]?$", re.I)
 
 

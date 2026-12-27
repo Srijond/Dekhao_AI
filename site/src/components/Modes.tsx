@@ -18,24 +18,24 @@ const MODES: Mode[] = [
   {
     id: 'do',
     tab: 'Do it',
-    line: 'Ask for a result. OpenSky clicks and types until it is done, and you watch every move.',
+    line: 'Ask for a result. Dekhao clicks and types until it is done, and you watch every move.',
     shots: [
-      { img: 'captures/bar-running.png', w: RUNNING.width, h: RUNNING.height, alt: 'The OpenSky pill while it works: Opening Wi-Fi settings, with a Stop button.' },
-      { img: 'captures/bar-done.png', w: DONE.width, h: DONE.height, alt: "The OpenSky bar when finished: Done. Wi-Fi settings are open and you're connected to Home-5G." },
+      { img: 'captures/bar-running.png', w: RUNNING.width, h: RUNNING.height, alt: 'The Dekhao pill while it works: Opening Wi-Fi settings, with a Stop button.' },
+      { img: 'captures/bar-done.png', w: DONE.width, h: DONE.height, alt: "The Dekhao bar when finished: Done. Wi-Fi settings are open and you're connected to Home-5G." },
     ],
   },
   {
     id: 'show',
     tab: 'Show me',
     line: 'Ask how. It points, circles and captions on your screen, and leaves the clicking to you.',
-    shots: [{ img: 'captures/settings.png', w: SETTINGS.width, h: SETTINGS.height, alt: 'The OpenSky settings window, with the Fetch models button circled.' }],
+    shots: [{ img: 'captures/settings.png', w: SETTINGS.width, h: SETTINGS.height, alt: 'The Dekhao settings window, with the Fetch models button circled.' }],
     mark: SETTINGS.fetch,
   },
   {
     id: 'ask',
     tab: 'Ask me first',
     line: 'Sending, buying or deleting? It stops and waits for you to press Allow.',
-    shots: [{ img: 'captures/bar-review.png', w: REVIEW.width, h: REVIEW.height, alt: 'The OpenSky bar asking before it presses Send on an email to Alex, with Allow and Deny.' }],
+    shots: [{ img: 'captures/bar-review.png', w: REVIEW.width, h: REVIEW.height, alt: 'The Dekhao bar asking before it presses Send on an email to Alex, with Allow and Deny.' }],
   },
 ]
 
@@ -77,7 +77,7 @@ export default function Modes({ head }: { head: ReactNode }) {
     <div className="split modes">
       <div className="split__head">
       {head}
-      <div className="modes__tabs" role="tablist" aria-label="How OpenSky helps" onKeyDown={onKey}>
+      <div className="modes__tabs" role="tablist" aria-label="How Dekhao helps" onKeyDown={onKey}>
         {MODES.map((m, i) => (
           <button
             key={m.id}

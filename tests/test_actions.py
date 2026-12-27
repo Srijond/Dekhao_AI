@@ -2,9 +2,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from opensky import actions
-from opensky.actions import Executor
-from opensky.config import Config
+from dekhao import actions
+from dekhao.actions import Executor
+from dekhao.config import Config
 
 
 class FakeMouse:

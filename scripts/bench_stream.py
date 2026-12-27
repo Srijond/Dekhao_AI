@@ -3,7 +3,7 @@
 Run from the repository root: python scripts/bench_stream.py
 
 The stand-in starts writing after FIRST_TOKEN s, then writes a token every TOKEN s, ARG_TOKENS
-tokens per call, on a wall clock (a real server keeps writing while OpenSky acts). Each action
+tokens per call, on a wall clock (a real server keeps writing while Dekhao acts). Each action
 takes ACTION s. Asked without stream=True it answers in one piece once the whole reply is written.
 """
 
@@ -16,8 +16,8 @@ from types import SimpleNamespace as NS
 sys.path[:0] = ["src", "tests"]
 from conftest import make_shot  # noqa: E402
 
-from opensky.agent import Agent  # noqa: E402
-from opensky.tools import ToolBox  # noqa: E402
+from dekhao.agent import Agent  # noqa: E402
+from dekhao.tools import ToolBox  # noqa: E402
 
 FIRST_TOKEN, TOKEN, ARG_TOKENS, ACTION = 0.8, 0.012, 25, 0.15
 CALLS = [("click", {"x": 10, "y": 10}), ("type_text", {"text": "weather in paris"}), ("press_keys", {"keys": ["enter"]})]

@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from opensky.speech import MAX_SPOKEN, SAMPLE, Speaker, closing_caption, spoken
+from dekhao.speech import MAX_SPOKEN, SAMPLE, Speaker, closing_caption, spoken
 
 
 class FakeVoice:
@@ -175,7 +175,7 @@ def test_only_what_sounds_right_is_spoken(text, said):
     ("I've opened Excel for you.", [], "I've opened Excel for you."),
     ("It is three o'clock.", ["Looking at the clock."], "It is three o'clock."),
     ("Done.", [], "Done."),
-    ("Done.", ["I am OpenSky. How can I help?"], ""),  # adds nothing to what was just said
+    ("Done.", ["I am Dekhao. How can I help?"], ""),  # adds nothing to what was just said
     ("Opened it.", ["Opened it."], ""),
     ("", [], ""),
 ])

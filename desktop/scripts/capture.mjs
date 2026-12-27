@@ -26,11 +26,11 @@ app.commandLine.appendSwitch('force-device-scale-factor', String(SCALE));
 
 /** What the settings page asks the engine for: the real provider list, as on a fresh install with OpenAI picked. */
 function settingsFixture() {
-  const python = process.env.OPENSKY_PYTHON || path.join(repo, '.venv', 'Scripts', 'python.exe');
+  const python = process.env.DEKHAO_PYTHON || path.join(repo, '.venv', 'Scripts', 'python.exe');
   const code = [
     'import json',
-    'from opensky import bridges, engine, secrets',
-    'from opensky.config import Config',
+    'from dekhao import bridges, engine, secrets',
+    'from dekhao.config import Config',
     'secrets.get_key = lambda provider: None',
     'bridges.shutil.which = lambda exe: exe',
     'cfg = Config(provider="openai")',
@@ -41,11 +41,11 @@ function settingsFixture() {
   return JSON.parse(execFileSync(python, ['-c', code], { cwd: repo, encoding: 'utf8' }));
 }
 
-const preload = path.join(os.tmpdir(), 'opensky-capture-preload.cjs');
+const preload = path.join(os.tmpdir(), 'dekhao-capture-preload.cjs');
 fs.writeFileSync(
   preload,
   `const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('opensky', {
+contextBridge.exposeInMainWorld('dekhao', {
   request: (type, payload) => ipcRenderer.invoke('capture:request', type, payload),
   command: () => {},
   layout: () => {},

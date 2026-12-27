@@ -20,7 +20,7 @@ canvas {
   height: 100vh;
 }
 
-/* the frame around the screen while OpenSky works */
+/* the frame around the screen while Dekhao works */
 .glow {
   position: fixed;
   inset: 2px;

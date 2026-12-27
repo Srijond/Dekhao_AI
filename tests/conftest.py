@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from opensky.screen import Screenshot
+from dekhao.screen import Screenshot
 
 
 class FakeExecutor:
@@ -45,6 +45,9 @@ class FakeOverlay:
 
     def clear(self):
         self.calls.append(("clear",))
+
+    def numbers(self, items, seconds):
+        self.calls.append(("numbers", [i["n"] for i in items]))
 
     def pulse(self, x, y):
         self.calls.append(("pulse", x, y))
@@ -98,9 +101,17 @@ class FakeClient:
 def no_keychain(monkeypatch):
     """Tests must not read or write the developer's real OS keychain."""
     store = {}
-    monkeypatch.setattr("opensky.secrets.get_key", lambda name: store.get(name))
-    monkeypatch.setattr("opensky.secrets.set_key", lambda name, key: store.__setitem__(name, key) or True)
+    monkeypatch.setattr("dekhao.secrets.get_key", lambda name: store.get(name))
+    monkeypatch.setattr("dekhao.secrets.set_key", lambda name, key: store.__setitem__(name, key) or True)
     return store
+
+
+@pytest.fixture(autouse=True)
+def mac_permissions(monkeypatch):
+    """Tests must not depend on what macOS allows this process, or make it ask. Holds what is missing."""
+    missing = []
+    monkeypatch.setattr("dekhao.mac.missing_permissions", lambda ask=False: list(missing))
+    return missing
 
 
 @pytest.fixture

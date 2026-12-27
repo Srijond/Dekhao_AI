@@ -6,10 +6,10 @@ import time
 import pytest
 
 from conftest import FakeClient, FakeExecutor, make_shot, reply, tool_call
-from opensky.agent import Agent
-from opensky.config import Config
-from opensky.engine import QUIT, Engine, JsonOverlay
-from opensky.tools import ToolBox
+from dekhao.agent import Agent
+from dekhao.config import Config
+from dekhao.engine import QUIT, Engine, JsonOverlay
+from dekhao.tools import ToolBox
 
 
 class Shell:
@@ -148,11 +148,11 @@ def test_bad_settings_are_refused(bad, no_keychain):
 
 
 def test_fetching_models_sends_the_env_key_only_to_the_active_provider(monkeypatch, no_keychain):
-    import opensky.llm
+    import dekhao.llm
 
     sent = []
-    monkeypatch.setattr(opensky.llm, "list_models", lambda base, key: sent.append((base, key)) or ["m"])
-    monkeypatch.setenv("OPENSKY_API_KEY", "sk-env")
+    monkeypatch.setattr(dekhao.llm, "list_models", lambda base, key: sent.append((base, key)) or ["m"])
+    monkeypatch.setenv("DEKHAO_API_KEY", "sk-env")
     shell = Shell(cfg=Config(provider="acme", base_url="http://localhost:9999/v1", model="m"))
     for n, msg in enumerate([
         {"provider": "acme"},  # its own endpoint: the env key is its key
@@ -217,10 +217,10 @@ def test_a_saved_custom_provider_is_marked_custom():
 
 
 def test_a_typed_endpoint_never_receives_another_providers_saved_key(monkeypatch, no_keychain):
-    import opensky.llm
+    import dekhao.llm
 
     sent = []
-    monkeypatch.setattr(opensky.llm, "list_models", lambda base, key: sent.append((base, key)) or ["m"])
+    monkeypatch.setattr(dekhao.llm, "list_models", lambda base, key: sent.append((base, key)) or ["m"])
     no_keychain["acme"] = "sk-saved"
     shell = Shell(cfg=Config(provider="acme", base_url="http://localhost:9999/v1", model="m"))
     shell.send(type="models.list", id=1, provider="acme", base_url="https://someone-else.example/v1")
@@ -439,9 +439,9 @@ def always_on(replies=(), wake_word=True, confirm_all=False):
 
 def test_always_on_acts_only_on_sentences_that_start_with_the_wake_word():
     shell = always_on([reply("Opened it.")])
-    recorder = with_voice(shell, "turn that music down", "Sky, open the downloads folder")
+    recorder = with_voice(shell, "turn that music down", "Dekhao, open the downloads folder")
     shell.engine.listen()
-    recorder.on_done()  # someone in the room, not talking to OpenSky
+    recorder.on_done()  # someone in the room, not talking to Dekhao
     recorder.on_done()
     assert shell.next("transcript")["text"] == "open the downloads folder"
     assert shell.next("finished")["answer"] == "Opened it."
@@ -498,8 +498,8 @@ def test_speaking_again_after_a_pause_transcribes_the_whole_sentence():
     assert heard == [b"open", b"wav"]
 
 
-@pytest.mark.parametrize("said", ["Quit OpenSky.", "close open sky", "Sky, quit.", "Hey Sky, shut down"])
-def test_saying_quit_opensky_closes_the_app(said):
+@pytest.mark.parametrize("said", ["Quit Dekhao.", "Dekhao, quit", "close open sky", "Sky, quit.", "Hey Sky, shut down"])
+def test_saying_quit_dekhao_closes_the_app(said):
     shell = always_on()
     recorder = with_voice(shell, said)
     shell.engine.listen()
@@ -603,7 +603,7 @@ def test_no_with_a_correction_denies_and_passes_the_correction_on():
 
 
 def test_the_log_says_what_happened_but_not_what_was_said(caplog, monkeypatch):
-    monkeypatch.delenv("OPENSKY_LOG_WORDS", raising=False)
+    monkeypatch.delenv("DEKHAO_LOG_WORDS", raising=False)
     caplog.set_level("DEBUG")
     shell = Shell([reply("Your card ends in 4111.")])
     recorder = with_voice(shell, "my card number is 4111")
@@ -616,7 +616,7 @@ def test_the_log_says_what_happened_but_not_what_was_said(caplog, monkeypatch):
 
 
 def test_words_are_logged_when_asked_for(caplog, monkeypatch):
-    monkeypatch.setenv("OPENSKY_LOG_WORDS", "1")
+    monkeypatch.setenv("DEKHAO_LOG_WORDS", "1")
     caplog.set_level("INFO")
     shell = Shell([reply("Three.")])
     shell.send(type="task.run", text="what time is it")
@@ -785,7 +785,7 @@ def test_a_caption_that_races_a_stop_is_not_spoken():
     assert "Typing hi." not in speaker.said
 
 
-def test_talking_to_opensky_hushes_it():
+def test_talking_to_dekhao_hushes_it():
     shell, speaker = talking([reply("Hi.")])
     shell.send(type="voice.start")
     assert speaker.hushed == 1
@@ -840,3 +840,40 @@ def test_speaking_can_be_turned_off_in_settings():
     shell.send(type="settings.get", id=2)
     result = shell.reply_to(2)["result"]
     assert result["config"]["speak_captions"] is False and result["can_speak"] is True
+
+
+def test_with_voice_off_the_shortcut_opens_the_bar_without_the_microphone():
+    shell = always_on()
+    shell.engine.cfg.voice = False
+    shell.engine.voice_start({})
+    assert not shell.engine.recording
+    shell.send(type="hello", id=1)
+    assert shell.reply_to(1)["result"]["voice_on"] is False
+
+
+def test_voice_can_be_turned_on_and_off_in_settings():
+    shell = always_on()
+    shell.engine.cfg.voice = False
+    wired = []
+
+    def wire(engine):
+        wired.append(True)
+        engine.recorder, engine.transcribe = FakeRecorder(), lambda wav: ""
+
+    shell.engine.wire_voice = wire
+    shell.send(type="settings.save", id=1, provider="openai", voice=True)
+    assert shell.next("voice")["on"] is True
+    assert wired and shell.engine.recording and shell.saved[-1].voice
+    shell.send(type="settings.save", id=2, provider="openai", voice=False)
+    assert shell.next("voice")["on"] is False
+    assert not shell.engine.recording and shell.engine.muted
+
+
+def test_the_shell_can_ask_whether_macos_has_the_bar_on_screen(monkeypatch):
+    from dekhao import engine as module, mac
+
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.setattr(mac, "_windows", lambda: [{"id": 7}])
+    ask = module.COMMANDS["bar.seen"]
+    assert ask(None, {"window": 7}) is True
+    assert ask(None, {"window": 8}) is False

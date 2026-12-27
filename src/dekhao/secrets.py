@@ -6,7 +6,7 @@ through the `keyring` package.
 
 from __future__ import annotations
 
-SERVICE = "opensky"
+SERVICE = "dekhao"
 
 
 def _keyring():

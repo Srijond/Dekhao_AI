@@ -1,9 +1,9 @@
 """Command line entry point.
 
-    opensky run "task"   run one task from the terminal
-    opensky engine       serve the desktop app (desktop/) over stdin and stdout
-    opensky init         write a default config file
-    opensky doctor       check that everything OpenSky needs works
+    dekhao run "task"   run one task from the terminal
+    dekhao engine       serve the desktop app (desktop/) over stdin and stdout
+    dekhao init         write a default config file
+    dekhao doctor       check that everything Dekhao needs works
 """
 
 from __future__ import annotations
@@ -11,20 +11,28 @@ from __future__ import annotations
 import argparse
 import sys
 
-from opensky import __version__
-from opensky.bridges import BACKENDS
-from opensky.config import FREE_TIER_HINT, PRESETS, config_file, load_config, save_config
+from dekhao import __version__
+from dekhao.bridges import BACKENDS
+from dekhao.config import FREE_TIER_HINT, PRESETS, config_file, load_config, save_config
 
 
 def _cmd_run(args) -> int:
-    from opensky.actions import Executor
-    from opensky.agent import Agent
-    from opensky.elements import make_reader
-    from opensky.llm import make_client
-    from opensky.screen import capture, enable_dpi_awareness
-    from opensky.tools import ToolBox
+    from dekhao.actions import Executor
+    from dekhao.agent import Agent
+    from dekhao.elements import make_reader
+    from dekhao.llm import make_client
+    from dekhao.screen import capture, enable_dpi_awareness
+    from dekhao.tools import ToolBox
 
-    from opensky.logs import setup_logging
+    from dekhao.logs import setup_logging
+
+    if sys.platform == "darwin":
+        from dekhao import mac
+
+        missing = mac.missing_permissions(ask=True)
+        if missing:  # macOS would drop the clicks, or show only the wallpaper, without an error
+            print(mac.permission_help(missing), file=sys.stderr)
+            return 1
 
     enable_dpi_awareness()
     setup_logging()
@@ -41,8 +49,9 @@ def _cmd_run(args) -> int:
         return input(f"Allow {desc}? [y/N] ").strip().lower() in ("y", "yes")
 
     toolbox = ToolBox(Executor(cfg.mouse_speed),
-                      capture=lambda: capture(cfg.screenshot_max_width, cfg.grid and not toolbox.relative),
-                      reader=make_reader())
+                      capture=lambda: capture(cfg.screenshot_max_width, cfg.grid and not toolbox.relative,
+                                              cfg.private_apps),
+                      reader=make_reader(cfg.private_apps))
     toolbox.relative = cfg.relative_coordinates()
     agent = Agent(
         make_client(cfg),
@@ -85,9 +94,9 @@ def _cmd_init(args) -> int:
         return 0
     print(f"Provider: {cfg.provider}  Model: {model}  Endpoint: {base}")
     if cfg.provider not in PRESETS:
-        print("If your endpoint needs a key, set OPENSKY_API_KEY or save the key in Settings.")
+        print("If your endpoint needs a key, set DEKHAO_API_KEY or save the key in Settings.")
     elif env := PRESETS[cfg.provider][2]:  # None: a local server, which needs no key
-        print(f"Set your API key in the {env} environment variable (or OPENSKY_API_KEY).")
+        print(f"Set your API key in the {env} environment variable (or DEKHAO_API_KEY).")
     if hint := FREE_TIER_HINT.get(cfg.provider):
         print(f"No key yet? There is a {hint}.")
     return 0
@@ -111,7 +120,7 @@ def _cmd_doctor(args) -> int:
     except ValueError as e:
         print(f"FAIL  config: {e}")
         return 1
-    print(f"OpenSky {__version__}  |  config: {config_file()}")
+    print(f"Dekhao {__version__}  |  config: {config_file()}")
     backend = BACKENDS.get(cfg.provider)
     if backend:
         print(f"Provider {cfg.provider} | model {model or 'its own default'} | {backend.label}")
@@ -119,7 +128,7 @@ def _cmd_doctor(args) -> int:
         print(f"Provider {cfg.provider} | model {model} | {base}")
 
     def screen():
-        from opensky.screen import capture, enable_dpi_awareness
+        from dekhao.screen import capture, enable_dpi_awareness
 
         enable_dpi_awareness()
         s = capture(cfg.screenshot_max_width, cfg.grid)
@@ -133,7 +142,7 @@ def _cmd_doctor(args) -> int:
     def api_key():
         # a custom provider is the user's own endpoint: it may not need a key
         if key == "not-needed" and cfg.provider in PRESETS and cfg.provider not in ("ollama", "lmstudio"):
-            raise RuntimeError("no API key found; see `opensky init`")
+            raise RuntimeError("no API key found; see `dekhao init`")
         return "found"
 
     def plan_cli():
@@ -143,10 +152,20 @@ def _cmd_doctor(args) -> int:
         return path
 
     def voice_check():
-        from opensky import voice
+        from dekhao import voice
 
-        return "available" if voice.available() else 'not installed (pip install "opensky[voice]")'
+        return "available" if voice.available() else 'not installed (pip install "dekhao[voice]")'
 
+    def permissions():
+        from dekhao import mac
+
+        missing = mac.missing_permissions(ask=True)
+        if missing:
+            raise RuntimeError(mac.permission_help(missing))
+        return "Accessibility, Screen Recording"
+
+    if sys.platform == "darwin":
+        check("macOS permissions", permissions)
     check("screen capture", screen)
     check("mouse and keyboard", gui)
     if backend:
@@ -158,7 +177,7 @@ def _cmd_doctor(args) -> int:
     if args.ping:
 
         def ping():
-            from opensky.llm import make_client
+            from dekhao.llm import make_client
 
             client = make_client(cfg)
             try:
@@ -177,14 +196,14 @@ def _cmd_doctor(args) -> int:
 
 
 def _cmd_engine(_args) -> int:
-    from opensky.engine import serve
+    from dekhao.engine import serve
 
     return serve()
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="opensky", description="Tell your computer what to do.")
-    parser.add_argument("--version", action="version", version=f"opensky {__version__}")
+    parser = argparse.ArgumentParser(prog="dekhao", description="Tell your computer what to do.")
+    parser.add_argument("--version", action="version", version=f"dekhao {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("engine", help="serve the desktop shell over stdin/stdout (JSON lines)")
@@ -195,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--no-look", action="store_true", help="don't attach a screenshot to the first message")
 
     p_init = sub.add_parser("init", help="write a config file")
-    p_init.add_argument("--provider", help="a preset from `opensky doctor`/Settings, or any name for a custom provider")
+    p_init.add_argument("--provider", help="a preset from `dekhao doctor`/Settings, or any name for a custom provider")
     p_init.add_argument("--model")
     p_init.add_argument("--base-url", help="endpoint for a custom provider, e.g. https://api.example.com/v1")
 
@@ -210,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return handlers[args.command](args)
     except ValueError as e:  # configuration problems
-        print(f"opensky: {e}", file=sys.stderr)
+        print(f"dekhao: {e}", file=sys.stderr)
         return 2
 
 

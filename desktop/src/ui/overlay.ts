@@ -14,13 +14,14 @@ const FONT = '"Funnel Sans", "Segoe UI", sans-serif';
 type Item =
   | { kind: 'pulse'; at: Point; t: number }
   | { kind: 'pointer'; at: Point; label: string; t: number }
-  | { kind: 'circle' | 'box' | 'arrow' | 'text'; at: Point; to?: Point; w?: number; h?: number; text: string; color: string; t: number };
+  | { kind: 'circle' | 'box' | 'arrow' | 'text'; at: Point; to?: Point; w?: number; h?: number; text: string; color: string; field?: boolean; t: number };
 
 const canvas = document.querySelector('canvas')!;
 const ctx = canvas.getContext('2d')!;
 const glow = document.querySelector<HTMLElement>('.glow')!;
 const cursor = new Cursor(document.querySelector<HTMLElement>('.cursor')!);
 let items: Item[] = []; // `t` is when an item appears; it can lie ahead, when the cursor lands
+let numbers: { items: { n: number; x: number; y: number }[]; until: number } = { items: [], until: 0 };
 let caption: { text: string; t: number } | null = null;
 let captionBg = 'rgba(12, 14, 28, 0.9)';
 let captionFg = '#ffffff';
@@ -54,9 +55,14 @@ const ops: Record<string, (args: Record<string, unknown>) => void> = {
       w: 'w' in geom ? num(geom.w) : 'h' in geom ? num(geom.h) : undefined,
       h: 'h' in geom ? num(geom.h) : 'w' in geom ? num(geom.w) : undefined,
       text: str(a.text),
+      field: geom.field === true,
       color,
       t: performance.now(),
     });
+  },
+  numbers: (a) => {
+    const items = Array.isArray(a.items) ? (a.items as Record<string, unknown>[]) : [];
+    numbers = { items: items.map((i) => ({ n: num(i.n), ...point(i) })), until: performance.now() + num(a.seconds) * 1000 };
   },
   say: (a) => (caption = { text: str(a.text), t: performance.now() }),
   clear: () => {
@@ -69,7 +75,7 @@ const ops: Record<string, (args: Record<string, unknown>) => void> = {
   },
 };
 
-window.opensky.onEvent((event: EngineEvent) => {
+window.dekhao.onEvent((event: EngineEvent) => {
   if (event.type === 'working') {
     const on = Boolean(event.on);
     glow.dataset.on = String(on);
@@ -89,8 +95,10 @@ function draw(now: number): void {
   if (caption && now - caption.t > Math.max(CAPTION_MS, caption.text.length * MS_PER_CHARACTER)) caption = null;
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   for (const item of items) if (item.t <= now) drawItem(item, now);
+  if (now > numbers.until) numbers.items = [];
+  for (const { n, x, y } of numbers.items) badge(String(n), x, y);
   if (caption) drawCaption(caption.text);
-  if (items.length || caption) wake();
+  if (items.length || caption || numbers.items.length) wake();
 }
 
 function drawItem(item: Item, now: number): void {
@@ -138,7 +146,10 @@ function drawItem(item: Item, now: number): void {
     ctx.lineWidth = 4;
     roundRect(item.at.x - w / 2, item.at.y - h / 2, w, h, 8);
     ctx.stroke();
-    label(item.text, { x: item.at.x, y: item.at.y + h / 2 + 18 }, item.color);
+    // On the field itself, so that it hides no other; else below, or above where the screen ends.
+    const below = item.at.y + h / 2 + 18;
+    const y = item.field ? item.at.y : below + 18 > innerHeight ? item.at.y - h / 2 - 18 : below;
+    label(item.text, { x: item.at.x, y }, item.color);
   } else if (item.kind === 'arrow') {
     arrow(item.at, item.to ?? { x: item.at.x + 80, y: item.at.y }, item.color);
     label(item.text, { x: item.at.x, y: item.at.y - 16 }, item.color);
@@ -158,6 +169,7 @@ function label(text: string, at: Point, color: string): void {
   ctx.font = `600 15px ${FONT}`;
   const w = ctx.measureText(text).width + 22;
   const h = 30;
+  at = { x: Math.max(w / 2 + 4, Math.min(at.x, innerWidth - w / 2 - 4)), y: at.y };
   ctx.fillStyle = color;
   roundRect(at.x - w / 2, at.y - h / 2, w, h, h / 2);
   ctx.fill();
@@ -165,6 +177,26 @@ function label(text: string, at: Point, color: string): void {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, at.x, at.y + 1);
+}
+
+/** A control's number, on its top left corner; dark on yellow with a rim, to read on any app. */
+function badge(text: string, x: number, y: number): void {
+  ctx.save();
+  ctx.font = `600 12px ${FONT}`;
+  const w = Math.max(ctx.measureText(text).width + 8, 18);
+  const left = Math.min(Math.max(x - 4, 1), innerWidth - w - 1);
+  const top = Math.min(Math.max(y - 4, 1), innerHeight - 18);
+  ctx.fillStyle = '#ffd84d';
+  ctx.strokeStyle = '#1b1f33';
+  ctx.lineWidth = 1.5;
+  roundRect(left, top, w, 17, 5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#1b1f33';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, left + w / 2, top + 9);
+  ctx.restore();
 }
 
 function arrow(a: Point, b: Point, color: string): void {

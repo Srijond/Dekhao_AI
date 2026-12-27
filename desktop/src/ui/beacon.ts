@@ -2,14 +2,14 @@
 // amber while working; it swells with the voice it hears. A click opens the bar.
 import type { EngineEvent } from '../shared/ipc';
 
-const api = window.opensky;
+const api = window.dekhao;
 const beacon = document.querySelector<HTMLButtonElement>('.beacon')!;
 let listening = false;
 let working = false;
 
 function show(): void {
   beacon.dataset.state = working ? 'working' : listening ? 'listening' : 'muted';
-  beacon.title = working ? 'OpenSky is working' : listening ? 'OpenSky is listening' : 'OpenSky: the microphone is off';
+  beacon.title = working ? 'Dekhao is working' : listening ? 'Dekhao is listening' : 'Dekhao: the microphone is off';
   if (!listening) beacon.style.setProperty('--level', '0');
 }
 

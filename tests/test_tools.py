@@ -4,9 +4,9 @@ from PIL import Image
 
 from conftest import FakeTime, make_shot
 
-from opensky.elements import Element, Stale
-from opensky.screen import Screenshot
-from opensky.tools import APP_START, NO_CHANGE, QUIET, SCHEMAS, ToolBox
+from dekhao.elements import Element, Stale
+from dekhao.screen import Screenshot
+from dekhao.tools import APP_START, NO_CHANGE, QUIET, SCHEMAS, ToolBox
 
 
 def box(executor, overlay=None):

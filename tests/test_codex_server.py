@@ -3,16 +3,16 @@ import json
 import pytest
 
 from conftest import FakeExecutor, make_shot
-from opensky.agent import Agent
+from dekhao.agent import Agent
 import queue
 import threading
 
-from opensky.codex_server import AppServer, CodexClient, lean_flags
-from opensky.tools import ToolBox
+from dekhao.codex_server import AppServer, CodexClient, lean_flags
+from dekhao.tools import ToolBox
 
 
 class FakeServer:
-    """Stands in for `codex app-server`: records what OpenSky sends, plays back replies."""
+    """Stands in for `codex app-server`: records what Dekhao sends, plays back replies."""
 
     def __init__(self, replies):
         self.replies = list(replies)

@@ -1,16 +1,17 @@
-"""User configuration, stored as JSON in ~/.opensky/config.json."""
+"""User configuration, stored as JSON in ~/.dekhao/config.json."""
 
 from __future__ import annotations
 
 import json
 import os
 import re
-from dataclasses import asdict, dataclass, fields
+import sys
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 
 def config_dir() -> Path:
-    return Path(os.environ.get("OPENSKY_HOME", Path.home() / ".opensky"))
+    return Path(os.environ.get("DEKHAO_HOME", Path.home() / ".dekhao"))
 
 
 def config_file() -> Path:
@@ -20,7 +21,7 @@ def config_file() -> Path:
 # provider -> (base_url, default model, env var holding the API key)
 # Every one of these speaks the OpenAI-compatible Chat Completions API, so any
 # model with vision and tool calling works. Providers not listed here still work
-# as custom providers: `opensky init --provider <name> --base-url <url> --model <id>`.
+# as custom providers: `dekhao init --provider <name> --base-url <url> --model <id>`.
 PRESETS: dict[str, tuple[str, str, str | None]] = {
     "openai": ("https://api.openai.com/v1", "gpt-4.1", "OPENAI_API_KEY"),
     "anthropic": ("https://api.anthropic.com/v1/", "claude-sonnet-5-5", "ANTHROPIC_API_KEY"),
@@ -54,6 +55,11 @@ FREE_TIER_HINT = {
 RELATIVE_MODELS = re.compile(r"qwen-?3-?vl", re.I)
 
 
+# Password managers. macOS only: their windows are blacked out in screenshots and never read.
+PRIVATE_APPS = ["1Password", "Bitwarden", "Dashlane", "Enpass", "KeePassXC", "Keychain Access", "LastPass",
+                "NordPass", "Passwords", "Proton Pass"]
+
+
 @dataclass
 class Config:
     provider: str = "openai"
@@ -61,7 +67,8 @@ class Config:
     model: str | None = None
     api_key: str | None = None
 
-    hotkey: str = "<ctrl>+<alt>+<space>"
+    # On a Mac, Ctrl+Option+Space already switches the keyboard to the next language.
+    hotkey: str = "<cmd>+<shift>+<space>" if sys.platform == "darwin" else "<ctrl>+<alt>+<space>"
     max_steps: int = 30
     screenshot_max_width: int = 1280
     grid: bool = True
@@ -73,8 +80,10 @@ class Config:
     confirm_all_actions: bool = False
     mouse_interrupt: bool = True
     grab_selection: bool = True
-    wake_word: bool = False  # True: with no task running, act only on sentences that start with "Sky"
+    voice: bool = True  # listen for spoken tasks; False: type them in the bar, and no speech model is fetched
+    wake_word: bool = False  # True: with no task running, act only on sentences that start with "Dekhao" or "Sky"
     microphone: str = ""  # input device name; empty means the system default microphone
+    private_apps: list[str] = field(default_factory=lambda: list(PRIVATE_APPS))  # hidden from the model (macOS)
     instructions: str = ""  # the user's own rules, added to every task
     speak_captions: bool = True  # say on-screen captions out loud, when the speak extra is installed
     speaker_voice: str = "alba"  # a Pocket TTS voice; Settings lists them
@@ -91,7 +100,7 @@ class Config:
         else (a custom provider, e.g. a private OpenAI-compatible endpoint) takes
         its base URL and model from the config file, both of which are required.
         """
-        from opensky.bridges import BACKENDS
+        from dekhao.bridges import BACKENDS
 
         if self.provider in BACKENDS:  # the vendor's CLI signs in; no key, its own default model
             return "", self.model or "", "subscription"
@@ -102,16 +111,16 @@ class Config:
             if not base:
                 raise ValueError(
                     f"Set `base_url` for custom provider {self.provider!r}: "
-                    f"opensky init --provider {self.provider!r} --base-url <url>"
+                    f"dekhao init --provider {self.provider!r} --base-url <url>"
                 )
             if not model:
                 raise ValueError(
                     f"Set `model` for custom provider {self.provider!r}: "
-                    f"opensky init --provider {self.provider!r} --model <id>"
+                    f"dekhao init --provider {self.provider!r} --model <id>"
                 )
             key = (
                 self.api_key
-                or os.environ.get("OPENSKY_API_KEY")
+                or os.environ.get("DEKHAO_API_KEY")
                 or _keychain(self.provider)
                 or "not-needed"
             )
@@ -119,14 +128,14 @@ class Config:
         base, model, env = preset
         key = (
             self.api_key
-            or os.environ.get("OPENSKY_API_KEY")
+            or os.environ.get("DEKHAO_API_KEY")
             or (os.environ.get(env) if env else None)
             or _keychain(self.provider)
             or "not-needed"
         )
         model = self.model or model
         if not model:
-            raise ValueError(f"Set `model` for provider {self.provider!r}: opensky init --model <id>")
+            raise ValueError(f"Set `model` for provider {self.provider!r}: dekhao init --model <id>")
         return self.base_url or base, model, key
 
     def relative_coordinates(self) -> bool:
@@ -140,15 +149,15 @@ class Config:
 
 
 def _keychain(name: str) -> str | None:
-    from opensky.secrets import get_key
+    from dekhao.secrets import get_key
 
     return get_key(name)
 
 
 _ENV_OVERRIDES = {
-    "OPENSKY_PROVIDER": "provider",
-    "OPENSKY_MODEL": "model",
-    "OPENSKY_BASE_URL": "base_url",
+    "DEKHAO_PROVIDER": "provider",
+    "DEKHAO_MODEL": "model",
+    "DEKHAO_BASE_URL": "base_url",
 }
 
 

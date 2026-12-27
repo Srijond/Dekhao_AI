@@ -1,4 +1,4 @@
-// The path of OpenSky's own cursor from one target to the next: pure numbers, no DOM.
+// The path of Dekhao's own cursor from one target to the next: pure numbers, no DOM.
 
 export type Point = { x: number; y: number };
 export type Pose = Point & { tilt: number };

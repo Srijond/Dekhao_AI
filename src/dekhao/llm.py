@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from opensky.config import Config
+from dekhao.config import Config
 
 
 def make_client(cfg: Config):
-    from opensky.bridges import BACKENDS, CliClient
+    from dekhao.bridges import BACKENDS, CliClient
 
     if cfg.provider in BACKENDS:
         backend = BACKENDS[cfg.provider]
         return backend.client(backend) if backend.client else CliClient(backend)
-    from opensky.api_client import connect
+    from dekhao.api_client import connect
 
     base_url, _, key = cfg.resolve()
     return connect(base_url, key)

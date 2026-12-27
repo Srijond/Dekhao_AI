@@ -1,4 +1,4 @@
-// OpenSky's own cursor. It flies to whatever the agent is about to use, so a control pressed without
+// Dekhao's own cursor. It flies to whatever the agent is about to use, so a control pressed without
 // the mouse can be followed too. It only shows what happens: no action ever waits for it.
 // Moves are transform animations, which the compositor runs without redrawing the page.
 import { flight, type Point, type Pose } from './flight';

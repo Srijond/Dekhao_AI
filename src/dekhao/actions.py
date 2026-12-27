@@ -15,6 +15,8 @@ import threading
 import time
 import webbrowser
 
+from dekhao.scope import Scope
+
 SAFE_SCHEMES = ("http://", "https://", "mailto:")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 WINDOWS_DRIVE_RE = re.compile(r"^[a-zA-Z]:[\\/]")
@@ -23,7 +25,8 @@ KEY_ALIASES = {
     "control": "ctrl",
     "cmd": "command",
     "meta": "win" if sys.platform == "win32" else "command",
-    "super": "win",
+    "super": "command" if sys.platform == "darwin" else "win",
+    **({"win": "command", "windows": "command"} if sys.platform == "darwin" else {}),
     "option": "alt",
     "return": "enter",
     "escape": "esc",
@@ -35,6 +38,8 @@ KEY_ALIASES = {
     "arrowleft": "left",
     "arrowright": "right",
 }
+
+MAC_VOLUME = {"volumeup": 6, "volumedown": -6, "volumemute": None}  # percent; None toggles mute
 
 GLIDE_FRAME = 1 / 120  # seconds between two steps of a pointer move
 BETWEEN_CLICKS = 0.06  # seconds between the two clicks of a double click
@@ -51,7 +56,8 @@ def normalize_keys(keys: list[str]) -> list[str]:
 
 
 class Executor:
-    def __init__(self, mouse_speed: float = 0.0):
+    def __init__(self, mouse_speed: float = 0.0, scope: Scope | None = None):
+        self.scope = scope or Scope()  # checked right before every action
         self.mouse_speed = mouse_speed
         self.last_pos: tuple[int, int] | None = None
         self.busy_until = 0.0
@@ -95,6 +101,7 @@ class Executor:
         with self._lock:
             self._mark(x, y, self.mouse_speed + 0.5)
             self._glide(x, y)
+            self.scope.point(x, y)
             # pyautogui sleeps `interval` after every click, the last one too
             interval = BETWEEN_CLICKS if clicks > 1 else 0.0
             self._gui().click(x, y, clicks=clicks, interval=interval, button=button)
@@ -104,22 +111,32 @@ class Executor:
         with self._lock:
             self._mark(x1, y1, self.mouse_speed + 1.2)
             self._glide(x1, y1)
+            self.scope.point(x1, y1)
+            self.scope.point(x2, y2)
             self._gui().dragTo(x2, y2, duration=max(self.mouse_speed, 0.3), button="left")
             self._mark(x2, y2)
 
     def scroll(self, amount: int, x: int | None = None, y: int | None = None) -> None:
         with self._lock:
+            if self.scope.on and (x is None or y is None):
+                x, y = self.scope.middle()
             self._mark(x, y, 0.6)
             if x is not None and y is not None:
                 self._glide(x, y)
+                self.scope.point(x, y)
             self._gui().scroll(amount)
             self._mark(x, y)
 
     def type_text(self, text: str) -> None:
         with self._lock:
-            self._mark(extra=0.5 + len(text) * 0.01)
+            self.scope.ready()
+            self._mark(extra=0.5 + len(text) * 0.03)
             g = self._gui()
-            if text.isascii():
+            if text.isascii() and sys.platform == "darwin":
+                from dekhao import mac
+
+                mac.type_text(text)
+            elif text.isascii():
                 g.write(text, interval=0.005)
             else:
                 # pyautogui.write is ASCII-only; paste anything else.
@@ -127,7 +144,7 @@ class Executor:
 
                 old = _safe_paste()
                 pyperclip.copy(text)
-                g.hotkey("command" if sys.platform == "darwin" else "ctrl", "v")
+                _hotkey(g, ["command" if sys.platform == "darwin" else "ctrl", "v"])
                 time.sleep(0.1)
                 if old is not None:
                     pyperclip.copy(old)
@@ -137,15 +154,48 @@ class Executor:
         with self._lock:
             self._mark(extra=0.4)
             keys = normalize_keys(keys)
+            if sys.platform == "darwin" and len(keys) == 1 and keys[0] in MAC_VOLUME:
+                from dekhao import mac
+
+                mac.change_volume(MAC_VOLUME[keys[0]])
+                return
+            self.scope.keys(keys)
             g = self._gui()
-            if len(keys) == 1:
+            if len(keys) == 1 and sys.platform != "darwin":
                 g.press(keys[0])
             else:
-                g.hotkey(*keys)
+                _hotkey(g, keys)
             self._mark()
 
-    def open(self, target: str) -> None:
+    def mac(self, action: str, *args) -> None:
+        """Something macOS has no shortcut for that works in every app: a function in mac.py."""
+        from dekhao import mac
+
+        with self._lock:
+            if action in ("close_window", "maximize_window"):
+                self.scope.ready()
+            self._mark(extra=1.0)
+            getattr(mac, action)(*args)
+            self._mark()
+
+    def go_to(self, url: str) -> bool:
+        """Open a web address in the browser tab in front; False when that can't be done here."""
+        if sys.platform != "darwin" or not url.lower().startswith(SAFE_SCHEMES):
+            return False
+        from dekhao import mac
+
+        with self._lock:
+            self._mark(extra=1.0)
+            self.scope.keys(["enter"])
+            return mac.go_to(url)
+
+    def open(self, target: str, app: str | None = None) -> None:
+        """Open an app, a file or a link; with `app`, that file or link in this app instead of the default one."""
+        self.scope.opening()
         target = target.strip()
+        if app:
+            _open_in(target, app.strip())
+            return
         if SCHEME_RE.match(target) and not WINDOWS_DRIVE_RE.match(target):
             # Only web links: other schemes (ms-*, file:, javascript:, ...) reach
             # arbitrary OS protocol handlers.
@@ -154,7 +204,7 @@ class Executor:
             webbrowser.open(target)
         elif sys.platform == "win32":
             if not os.path.exists(target):
-                from opensky import apps
+                from dekhao import apps
 
                 found = apps.find(target)
                 if found is None:  # never guess: a wrong app is worse than asking
@@ -168,6 +218,31 @@ class Executor:
                 subprocess.Popen(["open", target])
         else:
             subprocess.Popen(["xdg-open", target])
+
+
+def _open_in(target: str, app: str) -> None:
+    from dekhao import apps
+
+    if not target.lower().startswith(SAFE_SCHEMES) and not os.path.exists(target):
+        raise ValueError(f"{target!r} is neither a web link nor a file")
+    program = apps.find_app(app)
+    if program is None:
+        raise ValueError(f"no app called {app!r} on this computer")
+    if sys.platform == "darwin":
+        subprocess.run(["open", "-a", program, target], check=True, timeout=10)
+    elif sys.platform == "win32":
+        os.startfile(program, arguments=f'"{target}"')  # type: ignore[attr-defined]
+    else:
+        subprocess.Popen([program, target])
+
+
+def _hotkey(gui, keys: list[str]) -> None:
+    if sys.platform == "darwin":
+        from dekhao import mac
+
+        mac.shortcut(keys)
+    else:
+        gui.hotkey(*keys)
 
 
 def _safe_paste() -> str | None:

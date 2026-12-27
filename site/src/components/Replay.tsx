@@ -23,7 +23,7 @@ type Props = {
 }
 
 /**
- * OpenSky answering "Where do I paste my API key?" by pointing at its own
+ * Dekhao answering "Where do I paste my API key?" by pointing at its own
  * settings field: the bar arrives, the pointer glides in, the field is circled,
  * Save pulses, the caption appears. One GSAP timeline, started when the stage
  * scrolls into view; under reduced motion the end state shows and nothing moves.
@@ -91,7 +91,7 @@ export default function Replay({ label = 'Paste it here', id, sky = true }: Prop
           src={asset('captures/bar-ask.png')}
           width={ASK.width}
           height={ASK.height}
-          alt="The OpenSky bar with the question it heard: Where do I paste my API key?"
+          alt="The Dekhao bar with the question it heard: Where do I paste my API key?"
         />
 
         <div className="replay__dialog" style={{ aspectRatio: `${DIALOG.w} / ${DIALOG.h}` }}>
@@ -99,7 +99,7 @@ export default function Replay({ label = 'Paste it here', id, sky = true }: Prop
             src={asset('captures/settings.png')}
             width={DIALOG.w}
             height={DIALOG.h}
-            alt="OpenSky settings with OpenAI picked: API key, model and Fetch models"
+            alt="Dekhao settings with OpenAI picked: API key, model and Fetch models"
           />
           <span
             className="replay__ring"

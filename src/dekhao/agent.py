@@ -1,7 +1,7 @@
 """The see-act loop.
 
 Older computer-use agents spend a whole model round trip asking for a
-screenshot after every action. OpenSky instead attaches a fresh screenshot
+screenshot after every action. Dekhao instead attaches a fresh screenshot
 automatically once a batch of actions settles, and lets the model chain several
 actions per turn. That halves the round trips for most tasks. The reply is
 streamed, and each action runs as soon as the model has finished writing it,
@@ -13,18 +13,18 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import sys
 import threading
 import time
 from types import SimpleNamespace
 from typing import Callable, Iterator
 
-from opensky import elements as uia
-from opensky import safety
-from opensky.tools import APP_START, ToolBox, ToolResult
+from dekhao import guides, safety, tools
+from dekhao.tools import APP_START, ToolBox, ToolResult
 
 log = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """You are OpenSky, an assistant that operates the user's computer for them.
+SYSTEM_PROMPT = """You are Dekhao, an assistant that operates the user's computer for them.
 {scale}
 
 How to work:
@@ -33,6 +33,9 @@ How to work:
 - Each screenshot may come with a numbered list of the controls on it. To press a button, link, tab, menu item,
   checkbox or row from the newest list, use `press` with its number: it is faster and exact. Give `type_text`
   the number of a listed field to type into it. Click a point only for what the list does not have.
+- To go to a web address, use `open` with the full address, and `app` for the browser the user has in front.
+- Never say that something is open, saved or done because you pressed the keys for it: the newest screenshot and window
+  title must show it. If nothing changed, it did not work: try another way, or tell the user it did not work.
 - Click the centre of targets. Use keyboard shortcuts when they are faster and reliable.
 - If the user asks where something is or how to do something, use `point` and `annotate` to show them instead of doing it.
 - Use `say` for a short on-screen update when it helps the user follow along.
@@ -145,13 +148,19 @@ class Agent:
         self._notes: queue.SimpleQueue[str] = queue.SimpleQueue()
         self._hold_until = 0.0
         self.messages: list[dict] = []
+        self.guide: guides.Guide | None = None  # the one this conversation was given
+        self.touring = False  # the request under way is about the guide
+        self._read_until = 0.0  # the caption on screen has been read by then
         self.reset()
 
     def reset(self) -> None:
         prompt = SYSTEM_PROMPT.format(scale=RELATIVE if self.toolbox.relative else PIXELS)
+        if sys.platform == "darwin":
+            prompt += "\n\nThis is a Mac: its shortcuts use cmd (`mod`), not ctrl."
         if self.instructions:
             prompt += f"\n\nThe user's own instructions; follow them unless they conflict with the rules above:\n{self.instructions}"
         self.messages = [{"role": "system", "content": prompt}]
+        self.guide, self.touring = None, False
 
     def stop(self) -> None:
         self.stop_event.set()
@@ -163,6 +172,7 @@ class Agent:
 
     def hold(self, seconds: float) -> None:
         """The user is using the computer: act no more until they have been quiet for `seconds`."""
+        self.toolbox.same_tab = False  # the tab in front may be the user's now
         self._hold_until = max(self._hold_until, self.clock() + seconds)
 
     def _held(self) -> bool:
@@ -201,6 +211,28 @@ class Agent:
                 kept = [p for p in content if p.get("type") != "image_url" and not p.get("text", "").startswith(CONTROLS)]
                 msg["content"] = kept + [{"type": "text", "text": "[older screenshot removed]"}]
 
+    # -- guides --------------------------------------------------------------
+
+    def _guide_refusal(self, name: str, args: dict, control: str | None) -> str | None:
+        """A guide is for showing: nothing is typed or saved while one is shown, nor later on its pages."""
+        if self.guide is None or not (self.touring or self.guide.fits(self.toolbox.in_front())):
+            return None
+        return guides.refusal(self.guide, name, args, control, self.touring)
+
+    def _pace(self, name: str, args: dict) -> None:
+        """While a guide is shown, leave each caption up long enough to read, and take old marks off a new view."""
+        if self.touring and name == "annotate":  # each mark needs its own moment
+            self._read_until = max(self._read_until, self.clock()) + guides.SECONDS_PER_MARK
+        if not self.touring or name not in guides.MOVES_ON:
+            return
+        while self.clock() < self._read_until:
+            self._check_stop()
+            self.toolbox.sleep(0.1)
+        if name == "say":
+            self._read_until = self.clock() + guides.reading_time(str(args.get("text", "")))
+        else:
+            self.toolbox.overlay.clear()
+
     # -- loop ---------------------------------------------------------------
 
     def run(self, user_text: str, context: dict | None = None, look: bool = True) -> str:
@@ -209,6 +241,11 @@ class Agent:
         while not self._notes.empty():  # notes meant for an earlier task
             self._notes.get_nowait()
         parts = [user_text]
+        guide = guides.find(user_text)
+        self.touring, self._read_until, self.toolbox.same_tab = guide is not None, 0.0, False
+        if guide is not None and guide != self.guide:  # one already in the conversation is not sent again
+            self.guide = guide
+            parts.append(f"\n{guide.message()}")
         if context:
             if context.get("window"):
                 parts.append(f"\n[Active window: {context['window']}]")
@@ -303,7 +340,9 @@ class Agent:
                 if not self._held():
                     screenshot_start = self.clock()
                     for shot in shots[-1:]:
-                        self.messages.append(self._image_message("Screen now", shot))
+                        front = self.toolbox.in_front()
+                        caption = f"Screen now. Window in front: {front!r}" if front else "Screen now"
+                        self.messages.append(self._image_message(caption, shot))
                     screenshot_time = self.clock() - screenshot_start
             finally:  # log every completed step, even when the user stops during settling
                 self._log_step(step, model_time, action_time, settle_time, screenshot_time)
@@ -368,8 +407,19 @@ class Agent:
         except (json.JSONDecodeError, ValueError) as e:
             return ToolResult(f"Error: bad arguments ({e}).", ok=False)
 
-        el = self.toolbox.element(args)
-        control = uia.describe(el) if el is not None else None
+        if name == "press_keys" and sys.platform == "darwin" and isinstance(args.get("keys"), list):
+            from dekhao import mac
+
+            args["keys"] = mac.browser_keys([str(k) for k in args["keys"]])  # before the review, which judges the real keys
+        if tools.by_name(args) and name in ("press", "point", "annotate"):
+            self.toolbox.find(str(args["name"]))
+        log.info("tool: %s", name)
+        control = self.toolbox.lands_on(name, args)
+        if refused := self._guide_refusal(name, args, control):
+            return ToolResult(refused, ok=False)
+        if self.touring and name == "open" and self.guide.app:
+            args["app"] = self.guide.app  # where the user is signed in, not the computer's default browser
+        self._pace(name, args)
         desc = safety.describe(name, args, control)
         self.on_event("tool", desc)
         if safety.needs_review(name, args, self.confirm_all, control):
@@ -378,7 +428,15 @@ class Agent:
                 self.on_event("status", "Declined")
                 return ToolResult("The user declined this action. Ask what they want instead, or try another way.", ok=False)
         try:
-            return self.toolbox.call(name, args)
+            taken = self._hold_until
+            before = self.toolbox.in_front() if self.touring else ""
+            result = self.toolbox.call(name, args)
+            if result.acted:
+                self.toolbox.moved_on()
+                self.toolbox.arrive(before, 6.0 if name == "open" else 1.0)
+            if self.touring and name == "open" and result.ok and taken == self._hold_until:  # the next page needs no tab of its own
+                self.toolbox.same_tab = True
+            return result
         except Exception as e:  # report to the model so it can recover
             if type(e).__name__ == "FailSafeException":  # mouse slammed into a corner
                 self.stop_event.set()

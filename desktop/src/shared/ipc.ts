@@ -41,6 +41,7 @@ export interface Settings {
     mouse_speed: number;
     confirm_all_actions: boolean;
     grab_selection: boolean;
+    voice: boolean;
     wake_word: boolean;
     instructions: string;
     microphone: string;
@@ -54,7 +55,7 @@ export interface Settings {
   ready: boolean;
 }
 
-export interface OpenSkyApi {
+export interface DekhaoApi {
   request(type: EngineRequest, payload?: Payload): Promise<unknown>;
   command(type: EngineCommand, payload?: Payload): void;
   layout(mode: BarMode, height: number): void;

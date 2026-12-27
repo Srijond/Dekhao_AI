@@ -4,10 +4,10 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import make_shot
-from opensky.bridges import BACKENDS, CliClient
-from opensky.cli import main
-from opensky.codex_server import CodexClient
-from opensky.config import load_config
+from dekhao.bridges import BACKENDS, CliClient
+from dekhao.cli import main
+from dekhao.codex_server import CodexClient
+from dekhao.config import load_config
 
 PONG = '{"say": "pong", "calls": []}'
 
@@ -30,16 +30,16 @@ class FakeServer:
 @pytest.fixture(autouse=True)
 def own_machine(monkeypatch, tmp_path):
     """A config folder of its own, and no real screen or mouse."""
-    monkeypatch.setenv("OPENSKY_HOME", str(tmp_path))
-    for var in ("OPENSKY_PROVIDER", "OPENSKY_MODEL", "OPENSKY_BASE_URL", "OPENSKY_API_KEY"):
+    monkeypatch.setenv("DEKHAO_HOME", str(tmp_path))
+    for var in ("DEKHAO_PROVIDER", "DEKHAO_MODEL", "DEKHAO_BASE_URL", "DEKHAO_API_KEY"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setattr("opensky.screen.capture", lambda *a: make_shot())
-    monkeypatch.setattr("opensky.screen.enable_dpi_awareness", lambda: None)
+    monkeypatch.setattr("dekhao.screen.capture", lambda *a: make_shot())
+    monkeypatch.setattr("dekhao.screen.enable_dpi_awareness", lambda: None)
     monkeypatch.setitem(sys.modules, "pyautogui", SimpleNamespace(size=lambda: (100, 50)))
 
 
 def installed(monkeypatch, *exes):
-    monkeypatch.setattr("opensky.bridges.shutil.which", lambda exe: f"/bin/{exe}" if exe in exes else None)
+    monkeypatch.setattr("dekhao.bridges.shutil.which", lambda exe: f"/bin/{exe}" if exe in exes else None)
 
 
 @pytest.mark.parametrize("provider", sorted(BACKENDS))
@@ -77,7 +77,7 @@ def test_init_keeps_a_custom_endpoint_and_its_model():
 
 def test_doctor_pings_a_plan_through_its_cli(monkeypatch, capsys):
     installed(monkeypatch, "opencode")
-    monkeypatch.setattr("opensky.llm.make_client",
+    monkeypatch.setattr("dekhao.llm.make_client",
                         lambda cfg: CliClient(BACKENDS["opencode"], run=lambda argv, stdin, cwd: PONG))
     main(["init", "--provider", "opencode"])
     assert main(["doctor", "--ping"]) == 0
@@ -87,7 +87,7 @@ def test_doctor_pings_a_plan_through_its_cli(monkeypatch, capsys):
 def test_doctor_fails_when_the_cli_answers_nothing(monkeypatch, capsys):
     # OpenCode exits with 0 and prints nothing when its sign-in has expired
     installed(monkeypatch, "opencode")
-    monkeypatch.setattr("opensky.llm.make_client",
+    monkeypatch.setattr("dekhao.llm.make_client",
                         lambda cfg: CliClient(BACKENDS["opencode"], run=lambda argv, stdin, cwd: ""))
     main(["init", "--provider", "opencode"])
     assert main(["doctor", "--ping"]) == 1
@@ -97,7 +97,7 @@ def test_doctor_fails_when_the_cli_answers_nothing(monkeypatch, capsys):
 def test_doctor_pings_the_chatgpt_plan_and_closes_its_server(monkeypatch, capsys):
     installed(monkeypatch, "codex")
     server = FakeServer()
-    monkeypatch.setattr("opensky.llm.make_client", lambda cfg: CodexClient(connect=lambda: server))
+    monkeypatch.setattr("dekhao.llm.make_client", lambda cfg: CodexClient(connect=lambda: server))
     main(["init", "--provider", "chatgpt"])
     assert main(["doctor", "--ping"]) == 0
     assert "model responds  (pong)" in capsys.readouterr().out

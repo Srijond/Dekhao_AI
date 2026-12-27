@@ -7,11 +7,11 @@ import pytest
 
 from conftest import FakeTime, make_shot
 
-from opensky.agent import Agent
-from opensky.bridges import BACKENDS, CliClient, parse_reply
-from opensky.config import Config
-from opensky.llm import make_client
-from opensky.tools import ToolBox
+from dekhao.agent import Agent
+from dekhao.bridges import BACKENDS, CliClient, parse_reply
+from dekhao.config import Config
+from dekhao.llm import make_client
+from dekhao.tools import ToolBox
 
 
 class FakeCli:
@@ -53,9 +53,9 @@ def test_cli_model_drives_the_agent(executor):
 
 
 def test_json_wrapped_in_prose_or_fences(executor):
-    fenced = 'Sure.\n```json\n{"say": "", "calls": [{"name": "press_keys", "arguments_json": "{\\"keys\\": [\\"ctrl\\", \\"n\\"]}"}]}\n```'
+    fenced = 'Sure.\n```json\n{"say": "", "calls": [{"name": "press_keys", "arguments_json": "{\\"keys\\": [\\"mod\\", \\"n\\"]}"}]}\n```'
     answer, _ = run_agent("opencode", [fenced, "All done, no JSON here."], executor)
-    assert executor.calls == [("press", ("ctrl", "n"))]
+    assert executor.calls == [("press", ("mod", "n"))]
     assert answer == "All done, no JSON here."
 
 
@@ -83,8 +83,8 @@ def locked_temp_dir(monkeypatch, tmp_path):
     def rmtree(*args, **kwargs):
         raise PermissionError("[WinError 32] The process cannot access the file")
 
-    monkeypatch.setattr("opensky.bridges.shutil.rmtree", rmtree)
-    monkeypatch.setattr("opensky.bridges.tempfile.tempdir", str(tmp_path))
+    monkeypatch.setattr("dekhao.bridges.shutil.rmtree", rmtree)
+    monkeypatch.setattr("dekhao.bridges.tempfile.tempdir", str(tmp_path))
 
 
 def test_a_locked_temp_dir_does_not_lose_the_reply(monkeypatch, tmp_path):
@@ -113,7 +113,7 @@ def test_subscription_provider_needs_no_key_or_model():
     cfg = Config(provider="chatgpt")
     _, model, _ = cfg.resolve()
     assert model == ""
-    from opensky.codex_server import CodexClient
+    from dekhao.codex_server import CodexClient
 
     assert isinstance(make_client(cfg), CodexClient)  # warm app-server, started on first use
     assert isinstance(make_client(Config(provider="opencode")), CliClient)

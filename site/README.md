@@ -1,6 +1,6 @@
-# OpenSky website
+# Dekhao website
 
-The landing page at https://abhishek764.github.io/opensky/, built with Vite, React and TypeScript
+The landing page (for https://srijond.github.io/Dekhao_AI/, not published yet), built with Vite, React and TypeScript
 and prerendered to static HTML, so it reads without JavaScript.
 
 ```bash
